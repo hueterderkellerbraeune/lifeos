@@ -6001,4 +6001,99 @@ details.cy-fold .notice,details.cy-fold .cycle-calendar-note{display:block!impor
 })();
 </script>
 
+<style id="period-calendar-style">
+/* Periodenkalender: Kreise wie in Zyklus-Apps */
+#cycleCalendar .cycle-legend,#cycleDayDetails > h4,#cycleDayDetails > p{display:none!important}
+#cycleCalendar .cycle-calendar-grid{gap:6px 2px!important}
+#cycleCalendar .cycle-weekday{text-align:center;font-size:13px;color:var(--muted);padding:4px 0}
+#cycleCalendar .cycle-day{position:relative;display:grid!important;place-items:center;width:100%;max-width:46px;aspect-ratio:1;margin:0 auto;padding:0!important;border-radius:50%!important;border:0!important;background:transparent!important;box-shadow:none!important;color:var(--ink);min-height:0!important;font-weight:600}
+#cycleCalendar .cycle-day .cycle-date{font-size:16px;line-height:1;text-decoration:none!important}
+#cycleCalendar .cycle-day{text-decoration:none!important;outline:none}
+#cycleCalendar .cycle-day .cycle-mark{display:none!important}
+#cycleCalendar .cycle-day.outside{opacity:.35}
+#cycleCalendar .cycle-day[data-fertile="true"]{background:repeating-linear-gradient(135deg,#3aa3c4 0 5px,#4fb4d3 5px 8px)!important;color:#fff}
+#cycleCalendar .cycle-day[data-expected="true"]{background:repeating-linear-gradient(135deg,#d9476a 0 5px,#e8698a 5px 8px)!important;color:#fff}
+#cycleCalendar .cycle-day[data-ovulation="true"]{background:repeating-linear-gradient(135deg,#6a3fd6 0 5px,#8460e6 5px 8px)!important;color:#fff}
+#cycleCalendar .cycle-day[data-period="true"]{background:#e0506e!important;color:#fff}
+#cycleCalendar .cycle-day.today{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--ink)!important}
+#cycleCalendar .cycle-day.selected:not(.today){box-shadow:0 0 0 2px var(--panel),0 0 0 3.5px var(--muted)!important}
+#cycleCalendar .cycle-day.pc-log::after{content:'';position:absolute;bottom:4px;left:50%;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:currentColor;opacity:.85}
+#cycleCalendar .cycle-day:not([data-period="true"]):not([data-fertile="true"]):not([data-expected="true"]):not([data-ovulation="true"]).pc-log::after{background:var(--green)}
+.pc-status{margin:0 0 12px;padding:0 0 12px;border-bottom:1px solid var(--line)}
+.pc-status h3{margin:0;font-size:28px;line-height:1.15;font-weight:800}
+.pc-status p{margin:4px 0 0;font-size:15px;color:var(--muted)}
+.pc-legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 0 10px;font-size:13px;color:var(--muted)}
+.pc-legend span{display:inline-flex;align-items:center;gap:6px}
+.pc-legend i{width:14px;height:14px;border-radius:50%;display:inline-block}
+</style>
+<script id="period-calendar-script">
+(function(){
+ const DN=s=>lifeosCycleDayNumber(s);
+ function starts(c){
+  const ps=(c.periodEntries||[]).filter(p=>Number.isFinite(DN(p.start))).sort((a,b)=>a.start.localeCompare(b.start));
+  const out=[];for(const p of ps){const n=DN(p.start),e=p.end&&Number.isFinite(DN(p.end))?Math.max(n,DN(p.end)):n,last=out.at(-1);
+   if(last&&n<=last.end+1){last.end=Math.max(last.end,e);continue}out.push({start:n,end:e})}
+  return out;
+ }
+ // Markierungen: echte Blutung, geschätzte Periode, fruchtbare Tage, Eisprung
+ lifeosCycleMarkers=function(c,value,today=todayISO()){
+  const day=DN(value),now=DN(today),st=starts(c);
+  const period=st.some(s=>day>=s.start&&day<=s.end);
+  const log=(c.dailyLogs||[]).some(l=>l.date===value);
+  const allow=c.settings?.mode!=='hormonal'&&st.length>0;
+  let ovulation=false,fertile=false,expected=false;
+  if(allow&&!period){
+   const est=lifeosCycleEstimate(c,today),L=est.length,D=est.duration||5;
+   const mark=ovu=>{if(day===ovu)ovulation=true;else if(day>=ovu-5&&day<=ovu+1)fertile=true};
+   // vergangene Zyklen zwischen zwei eingetragenen Perioden
+   for(let i=1;i<st.length;i++){const gap=st[i].start-st[i-1].start;if(gap>=15&&gap<=60&&day>st[i-1].end&&day<st[i].start)mark(st[i].start-14)}
+   // Vorhersage ab der letzten eingetragenen Periode
+   const anchor=st.at(-1).start;
+   if(day>st.at(-1).end){for(let k=0;k<13;k++){const s=anchor+k*L;if(s-L>day)break;
+    if(k>=1&&day>=s&&day<s+D&&day>=now)expected=true;
+    mark(s+L-14);}
+    if(expected){ovulation=false;fertile=false}}
+  }
+  return {period,log,ovulation,fertile,expected,estimate:allow};
+ };
+ const cal=document.getElementById('cycleCalendar');if(!cal)return;
+ const fmtLong=iso=>new Date(iso+'T12:00:00Z').toLocaleDateString('de-DE',{day:'numeric',month:'long',timeZone:'UTC'});
+ const plural=(n,a,b)=>n===1?a:b;
+ function status(c,sel){
+  const m=lifeosCycleMarkers(c,sel),d=DN(sel),now=DN(todayISO());
+  if(m.period){const s=starts(c).find(x=>d>=x.start&&d<=x.end);return `Periode · Tag ${d-s.start+1}`}
+  if(m.ovulation)return 'Eisprung (geschätzt)';
+  const iso=n=>new Date(n*86400000).toISOString().slice(0,10);
+  if(m.expected)return 'Voraussichtliche Periode';
+  let next='';
+  for(let i=1;i<=70;i++){const mm=lifeosCycleMarkers(c,iso(d+i));
+   if(mm.fertile||mm.ovulation){next=m.fertile?'':`Fruchtbare Tage beginnen in ${i} ${plural(i,'Tag','Tagen')}`;if(m.fertile){for(let j=i;j<=70;j++){const k=lifeosCycleMarkers(c,iso(d+j));if(k.ovulation){next=`Fruchtbare Tage · Eisprung in ${j} ${plural(j,'Tag','Tagen')}`;break}if(!k.fertile)break}}break}
+   if(mm.expected||mm.period){next=`Periode ${d===now?'beginnt':'erwartet'} in ${i} ${plural(i,'Tag','Tagen')}`;break}}
+  if(m.fertile)return /Eisprung/.test(next)?next:'Fruchtbare Tage (geschätzt)';
+  if(!starts(c).length)return 'Trage den Beginn deiner Periode ein';
+  if(c.settings?.mode==='hormonal')return 'Bei hormoneller Verhütung keine Vorhersage';
+  return next||'Keine Einträge';
+ }
+ let busy=false;
+ function decorate(){
+  if(busy)return;busy=true;
+  try{
+   const c=data.cycle||{settings:{},periodEntries:[],dailyLogs:[]};
+   const sel=cal.querySelector('.cycle-day.selected')?.dataset.cycleDate||todayISO();
+   let st=cal.querySelector('.pc-status');
+   if(!st){st=document.createElement('div');st.className='pc-status';cal.prepend(st)}
+   st.innerHTML=`<h3>${fmtLong(sel)}</h3><p>${status(c,sel)}</p>`;
+   let lg=cal.querySelector('.pc-legend');
+   if(!lg){lg=document.createElement('div');lg.className='pc-legend';lg.innerHTML='<span><i style="background:#e0506e"></i>Periode</span><span><i style="background:repeating-linear-gradient(135deg,#d9476a 0 3px,#e8698a 3px 5px)"></i>Voraussichtliche Periode</span><span><i style="background:repeating-linear-gradient(135deg,#6a3fd6 0 3px,#8460e6 3px 5px)"></i>Eisprung</span><span><i style="background:repeating-linear-gradient(135deg,#3aa3c4 0 3px,#4fb4d3 3px 5px)"></i>Fruchtbare Tage</span>';
+    const grid=cal.querySelector('.cycle-calendar-grid');grid?.before(lg)}
+   cal.querySelectorAll('.cycle-day').forEach(b=>{b.classList.toggle('pc-log',!!b.querySelector('.cycle-mark[aria-hidden="true"]'))});
+  }finally{setTimeout(()=>{busy=false},0)}
+ }
+ new MutationObserver(()=>{if(!cal.querySelector('.pc-status')||!cal.querySelector('.pc-legend'))decorate()}).observe(cal,{childList:true});
+ cal.addEventListener('click',()=>setTimeout(decorate,0));
+ const prev=renderCycle;renderCycle=function(){const r=prev.apply(this,arguments);decorate();return r};
+ try{renderCycle()}catch(e){decorate()}
+})();
+</script>
+
 </body></html>
