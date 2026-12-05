@@ -3967,7 +3967,7 @@ function lifeosCycleEstimate(c,today=todayISO()){
  const fallback=Number(c.settings?.cycleLength);
  const length=recent.length?Math.round(median(recent)):Number.isInteger(fallback)&&fallback>=15&&fallback<=60?fallback:28;
  const durations=periods.filter(p=>p.end&&lifeosCycleDayNumber(p.end)<=now).map(p=>lifeosCycleDayNumber(p.end)-lifeosCycleDayNumber(p.start)+1).filter(n=>n>=1&&n<=10).slice(-6);
- return {length,intervals:recent.length,provisional:recent.length<2,duration:durations.length?Math.round(median(durations)):5,spread:recent.length?Math.max(...recent)-Math.min(...recent):0,hasStart:starts.length>0};
+ return {length,intervals:recent.length,provisional:recent.length<2,duration:durations.length?Math.round(median(durations)):(Number(c.settings?.periodLength)>=1&&Number(c.settings?.periodLength)<=10?Number(c.settings.periodLength):5),spread:recent.length?Math.max(...recent)-Math.min(...recent):0,hasStart:starts.length>0};
 }
 function lifeosCycleMarkers(c,value,today=todayISO()){
  const day=lifeosCycleDayNumber(value),now=lifeosCycleDayNumber(today);
@@ -5213,7 +5213,7 @@ html.lifeos-sheet-open,html.lifeos-sheet-open body{overflow:hidden}
  'use strict';
  const TRIGGER=90;
  const hint=document.createElement('div');hint.id='lifeosSwipeBack';hint.setAttribute('aria-hidden','true');hint.textContent='←';document.body.append(hint);
- const EXCLUDE='#miniWeek,.lifeos-swipeable > .training-exercise-fold,input,textarea,select,[contenteditable="true"],#lifeosUndoBar';
+ const EXCLUDE='#miniWeek,#cycleCalendar,.lifeos-swipeable > .training-exercise-fold,input,textarea,select,[contenteditable="true"],#lifeosUndoBar';
  const scrollsSideways=el=>{for(let n=el;n&&n!==document.body;n=n.parentElement){const s=getComputedStyle(n);if(/(auto|scroll)/.test(s.overflowX)&&n.scrollWidth>n.clientWidth+2&&n.scrollLeft>0)return true}return false};
  let g=null;
  const show=dx=>{const p=Math.min(1,dx/TRIGGER);hint.style.opacity=String(p);hint.style.transform=`translateX(${Math.round(-50+p*56)}px)`;hint.classList.toggle('ready',dx>=TRIGGER)};
@@ -5952,5 +5952,53 @@ details.cy-fold .notice,details.cy-fold .cycle-calendar-note{display:block!impor
 /* Ausführungsschritte in hell und dunkel lesbar */
 #exerciseDetailOverlay .exercise-instructions li{background:color-mix(in srgb,var(--ink) 5%,transparent)!important;color:var(--ink)!important;border-color:var(--line)!important}
 </style>
+
+<style id="cycle-swipe-period-style">
+#cycleCalendar .cycle-calendar-grid{touch-action:pan-y}
+#cycleCalendar .cycle-calendar-grid.cy-slide-l{animation:cySlideL .22s ease}
+#cycleCalendar .cycle-calendar-grid.cy-slide-r{animation:cySlideR .22s ease}
+@keyframes cySlideL{from{opacity:.2;transform:translateX(40px)}to{opacity:1;transform:none}}
+@keyframes cySlideR{from{opacity:.2;transform:translateX(-40px)}to{opacity:1;transform:none}}
+#periodForm .cy-auto-note{display:block;margin-top:4px;font-size:12px;color:var(--muted)}
+</style>
+<script id="cycle-swipe-period-script">
+(function(){
+ const cal=document.getElementById('cycleCalendar');if(!cal)return;
+ // 1) Monate per Wischen wechseln
+ let sx=0,sy=0,tracking=false;
+ cal.addEventListener('touchstart',e=>{if(e.touches.length!==1||!e.target.closest('.cycle-calendar-grid'))return;tracking=true;sx=e.touches[0].clientX;sy=e.touches[0].clientY},{passive:true});
+ cal.addEventListener('touchend',e=>{if(!tracking)return;tracking=false;const t=e.changedTouches[0];const dx=t.clientX-sx,dy=t.clientY-sy;
+  if(Math.abs(dx)<50||Math.abs(dx)<Math.abs(dy)*1.5)return;
+  const dir=dx<0?1:-1;const btn=cal.querySelector(`[data-cycle-month="${dir}"]`);if(!btn)return;btn.click();
+  const g=cal.querySelector('.cycle-calendar-grid');if(g){g.classList.add(dir>0?'cy-slide-l':'cy-slide-r');}
+ },{passive:true});
+ cal.addEventListener('touchcancel',()=>{tracking=false},{passive:true});
+
+ // 2) Periodendauer einstellen
+ const sf=document.getElementById('cycleSettingsForm'),pf=document.getElementById('periodForm');if(!sf||!pf)return;
+ const getLen=()=>{const n=Number(data.cycle?.settings?.periodLength);return n>=1&&n<=10?n:5};
+ const field=document.createElement('div');field.className='field';
+ field.innerHTML='<label for="cyclePeriodLength">Periodendauer (Tage)</label><input id="cyclePeriodLength" name="periodLength" type="number" min="1" max="10" step="1" inputmode="numeric"><small class="sub">Beim Eintragen eines Periodenbeginns werden so viele Tage automatisch als Blutung markiert.</small>';
+ const cl=sf.elements.cycleLength?.closest('.field');(cl||sf.querySelector('button[type=submit]')).after(field);
+ if(!cl)sf.querySelector('button[type=submit]').before(field);
+ const plInput=field.querySelector('input');
+ const fill=()=>{plInput.value=getLen()};fill();
+ document.addEventListener('submit',e=>{if(e.target!==sf)return;let v=Math.round(Number(plInput.value));if(!(v>=1&&v<=10))v=5;
+  setTimeout(()=>{data.cycle=data.cycle||{settings:{}};data.cycle.settings=data.cycle.settings||{};data.cycle.settings.periodLength=v;save();fill();try{renderCycle()}catch(_){}} ,0)},true);
+
+ // 3) Beim Periodenbeginn automatisch den ganzen Zeitraum eintragen
+ const startEl=pf.elements.start,endEl=pf.elements.end;
+ const addDays=(iso,n)=>{const d=new Date(iso+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
+ const note=document.createElement('small');note.className='cy-auto-note';endEl.closest('.field')?.append(note);
+ let auto=true;
+ function autoEnd(){if(!auto||!startEl.value)return;endEl.value=addDays(startEl.value,getLen()-1);note.textContent=`Automatisch: ${getLen()} Tage Periode · änderbar`}
+ startEl.addEventListener('input',autoEnd);startEl.addEventListener('change',autoEnd);
+ endEl.addEventListener('input',()=>{auto=false;note.textContent=''});
+ document.addEventListener('click',e=>{if(e.target.closest('#cycleDayDetails [data-cycle-entry="period"]'))setTimeout(()=>{auto=true;autoEnd()},0)});
+ document.addEventListener('submit',e=>{if(e.target!==pf)return;if(!endEl.value&&startEl.value)endEl.value=addDays(startEl.value,getLen()-1);setTimeout(()=>{auto=true;note.textContent=''},0)},true);
+ const prev=window.renderCycle||renderCycle;
+ renderCycle=function(){const r=prev.apply(this,arguments);if(document.activeElement!==plInput)fill();return r};
+})();
+</script>
 
 </body></html>
