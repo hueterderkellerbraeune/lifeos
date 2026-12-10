@@ -6516,4 +6516,31 @@ details.cy-fold .notice,details.cy-fold .cycle-calendar-note{display:block!impor
 })();
 </script>
 
+<style id="duration-clear-style">
+/* Dauer: eigene Zeile, klare Beschriftung, Kontrollanzeige */
+body .sessionForm .form-grid > .field:has(.lifeos-duration-hm):has(.lifeos-duration-hm){grid-column:1 / -1!important}
+#view-week .sessionForm .form-grid > .field:has(> [name=time]){grid-column:1 / -1!important}
+.sessionForm .lifeos-duration-hm{display:grid!important;grid-template-columns:1fr 1fr!important;gap:10px!important}
+.sessionForm .lifeos-duration-hm label{display:flex!important;flex-direction:column-reverse!important;align-items:stretch!important;gap:4px!important;margin:0!important}
+.sessionForm .lifeos-duration-hm label span{font-size:12.5px!important;font-weight:700!important;color:var(--muted)!important;position:static!important;transform:none!important;padding:0!important}
+.sessionForm .lifeos-duration-hm input{text-align:left!important;padding:10px 12px!important;min-height:46px;font-size:17px!important;width:100%!important}
+.dur-preview{display:block;margin-top:6px;font-size:13px;color:var(--muted)}
+.dur-preview.warn{color:#d0566a;font-weight:700}
+</style>
+<script id="duration-clear-script">
+(function(){
+ const fmt=m=>{const h=Math.floor(m/60),r=m%60;return h?h+' Std.'+(r?' '+r+' Min.':''):r+' Min.'};
+ function enhance(){
+  const box=document.querySelector('.sessionForm .lifeos-duration-hm');if(!box||box.dataset.durClear)return;box.dataset.durClear='1';
+  box.querySelectorAll('label span').forEach(sp=>{sp.textContent=/Std/.test(sp.textContent)?'Stunden':'Minuten'});
+  const form=box.closest('form'),total=form.querySelector('input[name="duration"]');box.closest('.field')?.style.setProperty('grid-column','1 / -1','important');form.querySelector('[name=time]')?.closest('.field')?.style.setProperty('grid-column','1 / -1','important');
+  const pv=document.createElement('small');pv.className='dur-preview';box.after(pv);
+  const upd=()=>{const m=Number(total.value)||0;pv.classList.toggle('warn',m>300);pv.textContent=m?('= '+fmt(m)+(m>300?' – ist das wirklich so lang?':'')):'Dauer ist optional.'};
+  box.addEventListener('input',()=>setTimeout(upd,0));box.addEventListener('change',()=>setTimeout(upd,0));upd();
+  form.addEventListener('submit',e=>{const m=Number(total.value)||0;if(m>300&&!confirm('Dauer: '+fmt(m)+' – stimmt das? Bitte Stunden und Minuten prüfen.')){e.preventDefault();e.stopImmediatePropagation();box.querySelector('[data-duration-h]')?.focus()}},true);
+ }
+ new MutationObserver(enhance).observe(document.body,{childList:true,subtree:true});enhance();
+})();
+</script>
+
 </body></html>
