@@ -5427,7 +5427,9 @@ html.lifeos-sheet-open,html.lifeos-sheet-open body{overflow:hidden}
 </style>
 <style id="calendar-drag-style">
 .lifeos-drag-ghost{position:fixed;left:0;top:0;z-index:9999;pointer-events:none;padding:8px 14px;border-radius:999px;background:var(--green);color:var(--fc-button-text,#fff);font-weight:750;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.28);white-space:nowrap;max-width:70vw;overflow:hidden;text-overflow:ellipsis}
-#miniWeek .lifeos-drag-source{opacity:.45}
+#miniWeek .lifeos-drag-source{opacity:.45;transform:scale(.92);transition:transform .12s,opacity .12s}
+#miniWeek .month-day{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.lifeos-drag-hint{margin:8px 0 0;font-size:12.5px;color:var(--muted)}
 #miniWeek .lifeos-drop-target{outline:3px dashed var(--green)!important;outline-offset:-2px;transform:scale(1.06);transition:transform .12s}
 </style>
 <script id="long-press-script">
@@ -5466,11 +5468,12 @@ html.lifeos-sheet-open,html.lifeos-sheet-open body{overflow:hidden}
   const t=e.target.closest(TARGET);if(!t)return;
   if(t.dataset.selectDate&&!sessionsOfDay(t.dataset.selectDate).length)return;
   cancel();el=t;start={x:e.clientX,y:e.clientY};t.classList.add('lifeos-pressing');
-  timer=setTimeout(()=>{const target=el,p=start;cancel();if(!target)return;
-   // Kalendertag mit genau einem Training: Ziehen auf einen anderen Tag verschiebt es; Loslassen ohne Ziehen öffnet das Menü.
-   if(target.dataset.selectDate){const list=sessionsOfDay(target.dataset.selectDate);if(list.length===1){armDrag(target,list[0],p);return}}
-   fire(target)},500);
+  timer=setTimeout(trigger,t.dataset.selectDate?320:500);
  },true);
+ // Kalendertag mit genau einem Training: Ziehen auf einen anderen Tag verschiebt es; Loslassen ohne Ziehen öffnet das Menü.
+ function trigger(){const target=el,p=start;cancel();if(!target)return;
+  if(target.dataset.selectDate){const list=sessionsOfDay(target.dataset.selectDate);if(list.length===1){armDrag(target,list[0],p);return}}
+  fire(target)}
  let drag=null;
  function armDrag(cell,s,p){
   suppressUntil=performance.now()+100000;navigator.vibrate?.(15);
@@ -5502,7 +5505,7 @@ html.lifeos-sheet-open,html.lifeos-sheet-open body{overflow:hidden}
  document.addEventListener('pointermove',e=>{if(start&&Math.hypot(e.clientX-start.x,e.clientY-start.y)>10)cancel()},true);
  ['pointerup','pointercancel','scroll'].forEach(type=>document.addEventListener(type,()=>{if(timer)cancel()},true));
  // Rechtsklick / Android-Langdruck-Menü ebenfalls abfangen.
- document.addEventListener('contextmenu',e=>{const t=e.target.closest(TARGET);if(!t)return;e.preventDefault();if(performance.now()<suppressUntil)return;cancel();fire(t)},true);
+ document.addEventListener('contextmenu',e=>{const t=e.target.closest(TARGET);if(!t)return;e.preventDefault();if(drag||performance.now()<suppressUntil)return;if(timer&&el===t){trigger();return}cancel();fire(t)},true);
  // Der eine Klick direkt nach dem Loslassen darf weder das Training öffnen noch das gerade geöffnete Menü schließen.
  document.addEventListener('click',e=>{if(performance.now()<suppressUntil){suppressUntil=0;e.preventDefault();e.stopImmediatePropagation()}},true);
 })();
@@ -6430,6 +6433,10 @@ details.cy-fold .notice,details.cy-fold .cycle-calendar-note{display:block!impor
   return r;
  };
 })();
+</script>
+
+<script id="calendar-drag-hint-script">
+(function(){const add=()=>{const g=document.getElementById('miniWeek');if(!g||document.querySelector('.lifeos-drag-hint'))return;const p=document.createElement('p');p.className='lifeos-drag-hint';p.textContent='Tipp: Training kurz gedrückt halten und auf einen anderen Tag ziehen.';(g.parentElement.querySelector('.calendar-legend,.cal-legend')||g).after(p)};add();const prev=renderDashboard;renderDashboard=function(){const r=prev.apply(this,arguments);add();return r}})();
 </script>
 
 </body></html>
