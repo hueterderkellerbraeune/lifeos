@@ -5247,6 +5247,7 @@ html.lifeos-sheet-open,html.lifeos-sheet-open body{overflow:hidden}
   const sidebar=document.querySelector('.sidebar.open');
   if(sidebar&&fromSwipe&&currentView==='dashboard')return true; // Rechtswischen auf dem Dashboard: Leiste bleibt offen
   if(sidebar&&typeof closeSidebar==='function'){closeSidebar();return true}
+  if(document.querySelector('#exerciseDetailOverlay.open')&&typeof closeExerciseDetails==='function'){closeExerciseDetails();return true}
   const overlayOpen=document.querySelector('#sessionDetailOverlay.open,#exerciseDetailOverlay.open,#quickActionsOverlay.open');
   if(!overlayOpen&&currentView==='week'){const cancel=document.querySelector('#sessionFormWrap [data-cancel-form="session"]:not(.icon-btn)')||document.querySelector('#sessionFormWrap [data-cancel-form="session"]');if(cancel){cancel.click();return true}}
   if(currentView==='dashboard'&&!overlayOpen)return openMenu();
@@ -6576,5 +6577,37 @@ body .sessionForm .form-grid > .field:has(.lifeos-duration-hm):has(.lifeos-durat
 #view-dashboard > .hero:not(:has(.dashboard-history)){display:none!important}
 #view-dashboard > .stats{margin-bottom:18px!important}
 </style>
+
+<style id="exercise-info-link-style">
+/* Übung aus dem Training in der Bibliothek ansehen */
+#exerciseDetailOverlay.ex-from-training{z-index:70!important}
+#exerciseDetailOverlay.ex-from-training #editExerciseFromDetails,#exerciseDetailOverlay.ex-from-training .lib-delete{display:none!important}
+.ex-info-link{display:inline-flex;align-items:center;gap:6px;margin:0 0 12px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--green);font:inherit;font-size:13.5px;font-weight:700;cursor:pointer}
+.ls-ex .ex-info-mini{margin-left:6px;width:28px;height:28px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--green);font-weight:800;font-size:14px;cursor:pointer;display:inline-grid;place-items:center;vertical-align:middle;padding:0}
+</style>
+<script id="exercise-info-link-script">
+(function(){
+ const ov=document.getElementById('sessionDetailOverlay'),content=document.getElementById('sessionDetailContent'),exo=document.getElementById('exerciseDetailOverlay');if(!ov||!content||!exo)return;
+ const cur=()=>data.sessions.find(x=>x.id===ov.dataset.activeSessionId);
+ function libId(s,key){lifeosEnsureEntries(s);const i=s.exerciseEntryIds.indexOf(key);return i>=0?s.exerciseIds[i]:null}
+ function open(id){if(!id||!data.exercises.some(e=>e.id===id)){toast?.('Diese Übung ist nicht mehr in der Bibliothek.');return}exo.classList.add('ex-from-training');openExerciseDetails(id)}
+ function decorate(){
+  const s=cur();if(!s)return;
+  content.querySelectorAll('[data-exercise-id],[data-activity-id]').forEach(card=>{
+   if(card.parentElement.closest('[data-exercise-id],[data-activity-id]')||card.querySelector(':scope .ex-info-link'))return;
+   const key=card.dataset.exerciseId||card.dataset.activityId,id=libId(s,key);if(!id)return;
+   const b=document.createElement('button');b.type='button';b.className='ex-info-link';b.dataset.exInfo=id;b.innerHTML='📖 Übung ansehen';
+   const seg=card.querySelector('.ph-seg'),sum=card.querySelector('summary');
+   if(seg)seg.after(b);else if(sum)sum.after(b);else card.prepend(b);
+  });
+  const secs=[...content.querySelectorAll('section.ls-ex')];
+  if(secs.length===(s.exerciseEntryIds||s.exerciseIds).length)secs.forEach((sec,i)=>{if(sec.querySelector('.ex-info-mini'))return;const id=s.exerciseIds[i];const h=sec.querySelector('h4,h3,b,strong');if(!h)return;const b=document.createElement('button');b.type='button';b.className='ex-info-mini';b.dataset.exInfo=id;b.title='Übung ansehen';b.setAttribute('aria-label','Übung in der Bibliothek ansehen');b.textContent='i';h.append(b)});
+ }
+ content.addEventListener('click',e=>{const b=e.target.closest('[data-ex-info]');if(!b)return;e.preventDefault();e.stopPropagation();open(b.dataset.exInfo)},true);
+ const prevClose=closeExerciseDetails;closeExerciseDetails=function(){const r=prevClose.apply(this,arguments);exo.classList.remove('ex-from-training');return r};
+ const prev=showSessionDetails;showSessionDetails=function(){const r=prev.apply(this,arguments);try{decorate()}catch(_){}return r};
+ new MutationObserver(()=>{if(ov.classList.contains('open')&&content.querySelector('[data-exercise-id]:not(:has(.ex-info-link)),[data-activity-id]:not(:has(.ex-info-link)),section.ls-ex:not(:has(.ex-info-mini))'))try{decorate()}catch(_){}}).observe(content,{childList:true,subtree:true});
+})();
+</script>
 
 </body></html>
