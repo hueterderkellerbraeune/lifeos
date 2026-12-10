@@ -6439,4 +6439,81 @@ details.cy-fold .notice,details.cy-fold .cycle-calendar-note{display:block!impor
 (function(){const add=()=>{const g=document.getElementById('miniWeek');if(!g||document.querySelector('.lifeos-drag-hint'))return;const p=document.createElement('p');p.className='lifeos-drag-hint';p.textContent='Tipp: Training kurz gedrückt halten und auf einen anderen Tag ziehen.';(g.parentElement.querySelector('.calendar-legend,.cal-legend')||g).after(p)};add();const prev=renderDashboard;renderDashboard=function(){const r=prev.apply(this,arguments);add();return r}})();
 </script>
 
+<style id="exercise-reorder-style">
+/* Übungen im Training per Ziehen sortieren */
+#sessionDetailContent .ex-drag{flex:none;display:inline-grid;place-items:center;width:34px;height:34px;margin:-4px 4px -4px -8px;border-radius:10px;color:var(--muted);font-size:20px;line-height:1;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#sessionDetailContent .ex-drag:active{cursor:grabbing;background:var(--fc-soft)}
+#sessionDetailOverlay #sessionDetailContent details.training-exercise-fold > summary{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto!important;align-items:center!important;column-gap:6px!important}
+#sessionDetailOverlay #sessionDetailContent details.training-exercise-fold > summary > .ex-drag{grid-column:1!important;grid-row:1!important;margin:0 2px 0 -6px!important}
+#sessionDetailOverlay #sessionDetailContent details.training-exercise-fold > summary > .ex-sum-text{grid-column:2!important;grid-row:1!important;text-align:left}
+#sessionDetailOverlay #sessionDetailContent details.training-exercise-fold > summary::after{grid-column:3!important;grid-row:1!important}
+#sessionDetailContent .training-exercise-fold > summary > .ex-sum-text{flex:1;min-width:0}
+#sessionDetailContent .ex-lifting{opacity:.35}
+.ex-drag-ghost{position:fixed;left:16px;right:16px;z-index:9999;pointer-events:none;padding:14px 16px;border-radius:16px;background:var(--panel);color:var(--ink);border:2px solid var(--green);box-shadow:0 12px 30px rgba(0,0,0,.3);font-weight:800;font-size:16px}
+.ex-drop-line{height:4px;border-radius:4px;background:var(--green);margin:-2px 6px;position:relative;z-index:3;pointer-events:none}
+</style>
+<script id="exercise-reorder-script">
+(function(){
+ const ov=document.getElementById('sessionDetailOverlay'),content=document.getElementById('sessionDetailContent');if(!ov||!content)return;
+ const cur=()=>data.sessions.find(x=>x.id===ov.dataset.activeSessionId);
+ const keyOf=c=>c.dataset.exerciseId||c.dataset.activityId;
+ const cards=()=>[...content.querySelectorAll('[data-exercise-id],[data-activity-id]')].filter(c=>!c.parentElement.closest('[data-exercise-id],[data-activity-id]')&&c.offsetParent);
+ function decorate(){
+  cards().forEach(card=>{const sum=card.querySelector(':scope > details > summary, :scope > summary');if(!sum||sum.querySelector('.ex-drag'))return;
+   const wrap=document.createElement('div');wrap.className='ex-sum-text';[...sum.childNodes].forEach(n=>{if(!(n.nodeType===1&&n.matches('.ex-drag')))wrap.append(n)});
+   const hd=document.createElement('span');hd.className='ex-drag';hd.setAttribute('role','button');hd.setAttribute('aria-label','Ziehen zum Sortieren');hd.title='Ziehen zum Sortieren';hd.textContent='⠿';
+   sum.append(hd,wrap);
+  });
+ }
+ let st=null;
+ function indicator(idx,list){content.querySelector('.ex-drop-line')?.remove();const line=document.createElement('div');line.className='ex-drop-line';if(idx<list.length)list[idx].before(line);else list[list.length-1].after(line)}
+ function targetIndex(y,list){for(let i=0;i<list.length;i++){const r=list[i].getBoundingClientRect();if(y<r.top+r.height/2)return i}return list.length}
+ function autoscroll(){if(!st)return;const r=ov.getBoundingClientRect(),y=st.y,edge=70;let v=0;if(y<r.top+edge)v=-Math.ceil((r.top+edge-y)/6);else if(y>r.bottom-edge)v=Math.ceil((y-(r.bottom-edge))/6);if(v){ov.scrollTop+=v;update()}st.raf=requestAnimationFrame(autoscroll)}
+ function update(){if(!st)return;st.ghost.style.top=(st.y-26)+'px';const list=st.others;st.idx=targetIndex(st.y,list);indicator(st.idx,list)}
+ content.addEventListener('pointerdown',e=>{
+  const hd=e.target.closest('.ex-drag');if(!hd)return;
+  e.preventDefault();e.stopPropagation();
+  const card=hd.closest('[data-exercise-id],[data-activity-id]');const all=cards();
+  const title=(card.querySelector('h4')?.textContent||'Übung').trim();
+  const ghost=document.createElement('div');ghost.className='ex-drag-ghost';ghost.textContent=title;document.body.append(ghost);
+  card.classList.add('ex-lifting');navigator.vibrate?.(10);
+  try{hd.setPointerCapture(e.pointerId)}catch(_){}
+  st={card,hd,id:e.pointerId,y:e.clientY,from:all.indexOf(card),others:all.filter(c=>c!==card),ghost,idx:null,raf:0};
+  update();st.raf=requestAnimationFrame(autoscroll);
+ });
+ content.addEventListener('pointermove',e=>{if(!st||e.pointerId!==st.id)return;e.preventDefault();st.y=e.clientY;update()});
+ const stopTouch=e=>{if(e.target.closest?.('.ex-drag')||st){e.stopPropagation();if(st&&e.cancelable)e.preventDefault()}};
+ content.addEventListener('touchstart',e=>{if(e.target.closest('.ex-drag'))e.stopPropagation()},{passive:true});
+ window.addEventListener('touchmove',e=>{if(st){e.preventDefault();e.stopImmediatePropagation()}},{capture:true,passive:false});
+ window.addEventListener('touchend',e=>{if(st)e.stopImmediatePropagation()},{capture:true});
+ content.addEventListener('click',e=>{if(e.target.closest('.ex-drag')){e.preventDefault();e.stopPropagation()}},true);
+ function finish(e,cancel){
+  if(!st||(e&&e.pointerId!==st.id))return;const s0=st;st=null;cancelAnimationFrame(s0.raf);
+  s0.ghost.remove();s0.card.classList.remove('ex-lifting');content.querySelector('.ex-drop-line')?.remove();
+  if(cancel||s0.idx==null)return;
+  const s=cur();if(!s)return;try{lifeosPersistDetailInputs(false)}catch(_){}
+  lifeosEnsureEntries(s);
+  const keys=s0.others.map(keyOf),moved=keyOf(s0.card);
+  const newOrder=[...keys.slice(0,s0.idx),moved,...keys.slice(s0.idx)];
+  const before=s.exerciseEntryIds.join('|');
+  // Bereich (Aufwärmen/Training/Cooldown) vom Nachbarn übernehmen, damit die Reihenfolge stimmt.
+  const ph=k=>s.exerciseDetails?.[k]?.phase||'main';
+  const anyPhase=s.exerciseEntryIds.some(k=>ph(k)!=='main');
+  if(anyPhase){const nb=newOrder[s0.idx-1]??newOrder[s0.idx+1];if(nb){s.exerciseDetails=s.exerciseDetails||{};s.exerciseDetails[moved]={...(s.exerciseDetails[moved]||{}),phase:ph(nb)}}}
+  const pairs=new Map(s.exerciseEntryIds.map((k,i)=>[k,s.exerciseIds[i]]));
+  const visible=new Set(newOrder);const rest=s.exerciseEntryIds.filter(k=>!visible.has(k));
+  const finalKeys=[...newOrder,...rest];
+  if(finalKeys.join('|')===before&&!anyPhase)return;
+  s.exerciseEntryIds=finalKeys;s.exerciseIds=finalKeys.map(k=>pairs.get(k));
+  try{localStorage.setItem(KEY,JSON.stringify(data));window.dispatchEvent(new Event('lifeos-local-change'))}catch(err){toast?.('Speichern fehlgeschlagen.');return}
+  const top=ov.scrollTop;showSessionDetails(s.id);ov.scrollTop=top;
+  setTimeout(()=>{const c=content.querySelector(`[data-exercise-id="${CSS.escape(moved)}"],[data-activity-id="${CSS.escape(moved)}"]`);if(c){const r=c.getBoundingClientRect(),o=ov.getBoundingClientRect();if(r.top<o.top||r.bottom>o.bottom)c.scrollIntoView({block:'center'});c.animate?.([{background:'color-mix(in srgb,var(--green) 25%,transparent)'},{background:'transparent'}],{duration:700})}},30);
+ }
+ content.addEventListener('pointerup',e=>finish(e,false));
+ content.addEventListener('pointercancel',e=>finish(e,true));
+ const prev=showSessionDetails;showSessionDetails=function(){const r=prev.apply(this,arguments);try{decorate()}catch(_){}return r};
+ new MutationObserver(()=>{if(ov.classList.contains('open')&&!st&&content.querySelector('.training-exercise-fold > summary:not(:has(.ex-drag))'))decorate()}).observe(content,{childList:true,subtree:true});
+})();
+</script>
+
 </body></html>
