@@ -6293,4 +6293,87 @@ details.cy-fold .notice,details.cy-fold .cycle-calendar-note{display:block!impor
 })();
 </script>
 
+<style id="training-phases-style">
+/* Aufwärmen · Training · Cooldown */
+.ph-head{display:flex;align-items:center;gap:8px;margin:18px 0 8px;font-size:13px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.ph-head::after{content:'';flex:1;height:1px;background:var(--line)}
+.ph-seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:3px;margin:0 0 12px;border-radius:12px;background:var(--fc-soft);border:1px solid var(--line)}
+.ph-seg button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:13px;font-weight:700;padding:8px 2px;border-radius:9px;cursor:pointer;min-height:36px}
+.ph-seg button.on{background:var(--panel);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.ph-seg button.on[data-ph="warmup"]{color:#c9772a}
+.ph-seg button.on[data-ph="cooldown"]{color:#3a8fb0}
+.ph-pick-label{display:block;font-size:12.5px;color:var(--muted);margin:4px 0 6px;font-weight:650}
+#sessionDetailContent [data-ph-tag]::before{content:attr(data-ph-tag);display:inline-block;margin-right:6px;font-size:11px;font-weight:800;padding:2px 7px;border-radius:999px;vertical-align:2px}
+#sessionDetailContent [data-ph-tag="Aufwärmen"]::before{background:color-mix(in srgb,#e08a3c 20%,transparent);color:#c9772a}
+#sessionDetailContent [data-ph-tag="Cooldown"]::before{background:color-mix(in srgb,#3a9fc4 20%,transparent);color:#3a8fb0}
+</style>
+<script id="training-phases-script">
+(function(){
+ const PH={warmup:{label:'Aufwärmen',icon:'🔥',rank:0},main:{label:'Training',icon:'💪',rank:1},cooldown:{label:'Cooldown',icon:'🧊',rank:2}};
+ const ov=document.getElementById('sessionDetailOverlay'),content=document.getElementById('sessionDetailContent');if(!ov||!content)return;
+ const cur=()=>data.sessions.find(x=>x.id===ov.dataset.activeSessionId);
+ const phaseOf=(s,key)=>PH[s.exerciseDetails?.[key]?.phase]?s.exerciseDetails[key].phase:'main';
+ let pickPhase='main';
+ function reorder(s){
+  lifeosEnsureEntries(s);
+  const rows=s.exerciseIds.map((id,i)=>({id,key:s.exerciseEntryIds[i],i}));
+  rows.sort((a,b)=>PH[phaseOf(s,a.key)].rank-PH[phaseOf(s,b.key)].rank||a.i-b.i);
+  s.exerciseIds=rows.map(r=>r.id);s.exerciseEntryIds=rows.map(r=>r.key);
+ }
+ function persist(s){try{localStorage.setItem(KEY,JSON.stringify(data));window.dispatchEvent(new Event('lifeos-local-change'))}catch(e){toast?.('Speichern fehlgeschlagen.')}}
+ function setPhase(key,ph){
+  const s=cur();if(!s)return;try{lifeosPersistDetailInputs(false)}catch(_){}
+  s.exerciseDetails=s.exerciseDetails||{};s.exerciseDetails[key]={...(s.exerciseDetails[key]||{}),phase:ph};
+  reorder(s);persist(s);showSessionDetails(s.id);
+ }
+ function decorate(){
+  const s=cur();if(!s)return;lifeosEnsureEntries(s);
+  content.querySelectorAll('.ph-head').forEach(x=>x.remove());
+  const cards=[...content.querySelectorAll('[data-exercise-id],[data-activity-id]')].filter(c=>c.parentElement&&!c.parentElement.closest('[data-exercise-id],[data-activity-id]'));
+  const used=new Set(cards.map(c=>phaseOf(s,c.dataset.exerciseId||c.dataset.activityId)));
+  const showHeads=used.has('warmup')||used.has('cooldown');
+  let last='';
+  cards.forEach(card=>{
+   const key=card.dataset.exerciseId||card.dataset.activityId,ph=phaseOf(s,key);
+   if(showHeads&&ph!==last){const hd=document.createElement('div');hd.className='ph-head';hd.textContent=PH[ph].icon+' '+PH[ph].label;card.before(hd)}
+   last=ph;
+   const sum=card.querySelector('summary');const title=sum?.querySelector('h4')||card.querySelector('h4');
+   if(title){if(ph!=='main')title.dataset.phTag=PH[ph].label;else delete title.dataset.phTag}
+   if(!card.querySelector('.ph-seg')){
+    const seg=document.createElement('div');seg.className='ph-seg';seg.setAttribute('role','group');seg.setAttribute('aria-label','Teil des Trainings');
+    seg.innerHTML=Object.entries(PH).map(([k,v])=>`<button type="button" data-ph="${k}" data-ph-key="${key}">${v.label}</button>`).join('');
+    if(sum)sum.after(seg);else card.prepend(seg);
+   }
+   card.querySelectorAll('.ph-seg button').forEach(b=>b.classList.toggle('on',b.dataset.ph===ph));
+  });
+  // Zusammenfassung (abgeschlossenes Training): Überschriften je Teil
+  const secs=[...content.querySelectorAll('section.ls-ex')];
+  if(secs.length&&secs.length===s.exerciseEntryIds.length&&showHeads){let l='';secs.forEach((sec,i)=>{const ph=phaseOf(s,s.exerciseEntryIds[i]);if(ph!==l){const hd=document.createElement('div');hd.className='ph-head';hd.textContent=PH[ph].icon+' '+PH[ph].label;sec.before(hd)}l=ph})}
+  // Übungsauswahl: als Aufwärmen / Training / Cooldown hinzufügen
+  const search=content.querySelector('#lifeosPickerSearch');
+  if(search&&!content.querySelector('.ph-seg-pick')){
+   const lab=document.createElement('span');lab.className='ph-pick-label';lab.textContent='Hinzufügen als';
+   const seg=document.createElement('div');seg.className='ph-seg ph-seg-pick';
+   seg.innerHTML=Object.entries(PH).map(([k,v])=>`<button type="button" data-ph-pick="${k}">${v.icon} ${v.label}</button>`).join('');
+   search.before(lab,seg);
+  }
+  content.querySelectorAll('.ph-seg-pick button').forEach(b=>b.classList.toggle('on',b.dataset.phPick===pickPhase));
+ }
+ content.addEventListener('click',e=>{
+  const p=e.target.closest('[data-ph-pick]');if(p){pickPhase=p.dataset.phPick;decorate();return}
+  const b=e.target.closest('.ph-seg button[data-ph-key]');if(b){e.preventDefault();e.stopPropagation();if(!b.classList.contains('on'))setPhase(b.dataset.phKey,b.dataset.ph)}
+ },true);
+ // Neue Übung aus der Auswahl bekommt den gewählten Teil
+ document.addEventListener('click',e=>{
+  if(!e.target.closest('[data-lifeos-add-exercise]'))return;
+  const s=cur();if(!s)return;const n=(s.exerciseEntryIds||[]).length;const ph=pickPhase;
+  setTimeout(()=>{const s2=cur();if(!s2||!s2.exerciseEntryIds||s2.exerciseEntryIds.length<=n)return;if(ph==='main')return;
+   const key=s2.exerciseEntryIds.at(-1);s2.exerciseDetails=s2.exerciseDetails||{};s2.exerciseDetails[key]={...(s2.exerciseDetails[key]||{}),phase:ph};reorder(s2);persist(s2);showSessionDetails(s2.id);
+   setTimeout(()=>{const c=content.querySelector(`[data-exercise-id="${CSS.escape(key)}"],[data-activity-id="${CSS.escape(key)}"]`);c?.scrollIntoView({block:'center'})},60)},0);
+ },true);
+ const prev=showSessionDetails;showSessionDetails=function(id){if(id!==ov.dataset.activeSessionId)pickPhase='main';const r=prev.apply(this,arguments);try{decorate()}catch(err){console.warn(err)}return r};
+ new MutationObserver(()=>{if(ov.classList.contains('open')&&content.querySelector('[data-exercise-id]:not(:has(.ph-seg)),[data-activity-id]:not(:has(.ph-seg))'))try{decorate()}catch(_){}}).observe(content,{childList:true});
+})();
+</script>
+
 </body></html>
