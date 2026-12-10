@@ -6391,6 +6391,10 @@ details.cy-fold .notice,details.cy-fold .cycle-calendar-note{display:block!impor
    }
    card.querySelectorAll('.ph-seg button').forEach(b=>b.classList.toggle('on',b.dataset.ph===ph));
   });
+  // Trainingsziel und Volumen gehören zu den Trainingsdetails oben, nicht zwischen Aufwärmen und Training.
+  const firstCard=cards[0];
+  if(firstCard){const anchor=(firstCard.previousElementSibling?.classList.contains('ph-head')?firstCard.previousElementSibling:firstCard);
+   content.querySelectorAll('.lifeos-goal-bar,.lifeos-volume').forEach(el=>{if(el.parentElement===anchor.parentElement&&(anchor.compareDocumentPosition(el)&Node.DOCUMENT_POSITION_FOLLOWING))anchor.before(el)});}
   // Zusammenfassung (abgeschlossenes Training): Überschriften je Teil
   const secs=[...content.querySelectorAll('section.ls-ex')];
   if(secs.length&&secs.length===s.exerciseEntryIds.length&&showHeads){let l='';secs.forEach((sec,i)=>{const ph=phaseOf(s,s.exerciseEntryIds[i]);if(ph!==l){const hd=document.createElement('div');hd.className='ph-head';hd.textContent=PH[ph].icon+' '+PH[ph].label;sec.before(hd)}l=ph})}
