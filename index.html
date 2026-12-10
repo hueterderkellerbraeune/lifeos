@@ -4454,16 +4454,15 @@ document.getElementById('lifeosHome').addEventListener('click',event=>{
   const date=day.dataset.selectDate,list=sessionsOn(date);
   // Freier Tag: direkt „Training hinzufügen“ für dieses Datum öffnen.
   if(!list.length){selectedDate=date;showSessionForm();return}
-  if(list.length===1){showSessionDetails(list[0].id);return}
   const overlay=document.getElementById('quickActionsOverlay');
   overlay.dataset.kind='dashboard-day';overlay.dataset.date=date;overlay.dataset.sessionId='';
-  document.getElementById('quickActionsTitle').textContent='Trainings am '+fmtDate(date);
-  document.getElementById('quickActionsDescription').textContent=list.length+' gespeicherte Trainings · wähle eins zum Öffnen';
-  document.getElementById('quickActionsContent').innerHTML='<div class="list dashboard-day-picker">'+list.map(s=>`<button type="button" class="btn secondary dashboard-day-session" data-dashboard-session="${esc(s.id)}"><b>${esc(s.title||s.type||'Training')}</b><span>${esc([s.time?s.time+' Uhr':'',s.type,completed(s)?'Abgeschlossen':'Geplant'].filter(Boolean).join(' · '))}</span></button>`).join('')+'</div>';
+  document.getElementById('quickActionsTitle').textContent=(list.length===1?'Training am ':'Trainings am ')+fmtDate(date);
+  document.getElementById('quickActionsDescription').textContent=list.length===1?'Tippe auf das Training, um es zu öffnen.':list.length+' Trainings · tippe auf eins, um es zu öffnen.';
+  document.getElementById('quickActionsContent').innerHTML='<div class="list dashboard-day-picker">'+list.map(s=>`<button type="button" class="btn secondary dashboard-day-session" data-dashboard-session="${esc(s.id)}"><b>${esc(s.title||s.type||'Training')}</b><span>${esc([s.time?s.time+' Uhr':'',s.type,completed(s)?'Abgeschlossen':'Geplant'].filter(Boolean).join(' · '))}</span></button>`).join('')+'</div><button type="button" class="btn secondary dashboard-day-add" data-dashboard-add-day="'+esc(date)+'">＋ Weiteres Training an diesem Tag</button>';
   overlay.classList.add('open');
-  overlay.querySelector('[data-dashboard-session]')?.focus();
  });
  document.getElementById('quickActionsContent').addEventListener('click',event=>{
+  const add=event.target.closest('[data-dashboard-add-day]');if(add){closeQuickActions();selectedDate=add.dataset.dashboardAddDay;showSessionForm();return}
   const b=event.target.closest('[data-dashboard-session]');if(!b)return;
   closeQuickActions();showSessionDetails(b.dataset.dashboardSession);
  });
@@ -6409,6 +6408,27 @@ details.cy-fold .notice,details.cy-fold .cycle-calendar-note{display:block!impor
  },true);
  const prev=showSessionDetails;showSessionDetails=function(id){if(id!==ov.dataset.activeSessionId)pickPhase='main';const r=prev.apply(this,arguments);try{decorate()}catch(err){console.warn(err)}return r};
  new MutationObserver(()=>{if(ov.classList.contains('open')&&content.querySelector('[data-exercise-id]:not(:has(.ph-seg)),[data-activity-id]:not(:has(.ph-seg))'))try{decorate()}catch(_){}}).observe(content,{childList:true});
+})();
+</script>
+
+<style id="day-picker-style">
+#quickActionsOverlay .dashboard-day-picker{display:grid;gap:8px}
+#quickActionsOverlay .dashboard-day-session{display:flex!important;flex-direction:column;align-items:flex-start!important;gap:2px;width:100%;text-align:left;padding:14px 16px!important;min-height:0!important}
+#quickActionsOverlay .dashboard-day-session b{font-size:16px}
+#quickActionsOverlay .dashboard-day-session span{font-size:13px;color:var(--muted);font-weight:500}
+#quickActionsOverlay .dashboard-day-add{width:100%;margin-top:10px;background:transparent!important;border-style:dashed!important}
+</style>
+<script id="training-open-collapsed-script">
+/* Training öffnen: alle Übungen zunächst zugeklappt, damit man erst eine Übersicht hat. */
+(function(){
+ const ov=document.getElementById('sessionDetailOverlay'),content=document.getElementById('sessionDetailContent');if(!ov||!content)return;
+ const prev=showSessionDetails;
+ showSessionDetails=function(id){
+  const fresh=!ov.classList.contains('open')||ov.dataset.activeSessionId!==id;
+  const r=prev.apply(this,arguments);
+  if(fresh){const close=()=>content.querySelectorAll('details.training-exercise-fold[open],details.training-extras[open]').forEach(d=>{d.open=false});close();setTimeout(close,0);ov.scrollTop=0}
+  return r;
+ };
 })();
 </script>
 
