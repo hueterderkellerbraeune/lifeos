@@ -6270,4 +6270,11 @@ details.cy-fold .notice,details.cy-fold .cycle-calendar-note{display:block!impor
 })();
 </script>
 
+<style id="training-inputs-theme-style">
+/* Eingabefelder im Training: keine weißen Felder, passend zum Design */
+#sessionDetailOverlay textarea,#sessionDetailOverlay [data-activity-notes],#sessionDetailOverlay input[type=text],#sessionDetailOverlay input[type=number],#sessionDetailOverlay input:not([type]),#sessionDetailOverlay select{background:var(--fc-soft)!important;color:var(--ink)!important;border:1px solid var(--line)!important;border-radius:12px!important;box-shadow:none!important}
+#sessionDetailOverlay textarea::placeholder,#sessionDetailOverlay input::placeholder{color:var(--muted)!important;opacity:.8}
+#sessionDetailOverlay textarea:focus,#sessionDetailOverlay input:focus,#sessionDetailOverlay select:focus{outline:2px solid color-mix(in srgb,var(--green) 55%,transparent)!important;outline-offset:1px}
+</style>
+
 </body></html>
