@@ -6277,4 +6277,20 @@ details.cy-fold .notice,details.cy-fold .cycle-calendar-note{display:block!impor
 #sessionDetailOverlay textarea:focus,#sessionDetailOverlay input:focus,#sessionDetailOverlay select:focus{outline:2px solid color-mix(in srgb,var(--green) 55%,transparent)!important;outline-offset:1px}
 </style>
 
+<script id="training-keep-scroll-script">
+/* Training: Nach ＋/− Satz und anderen Knöpfen in einer Übung bleibt die Ansicht an derselben Stelle. */
+(function(){
+ const ov=document.getElementById('sessionDetailOverlay'),content=document.getElementById('sessionDetailContent');if(!ov||!content)return;
+ document.addEventListener('click',e=>{
+  const btn=e.target.closest('#sessionDetailContent button, #sessionDetailContent input[type=checkbox]');if(!btn)return;
+  const card=btn.closest('[data-exercise-id],[data-activity-id]');if(!card)return;
+  if(btn.matches('[data-lifeos-move]'))return;
+  const attr=card.hasAttribute('data-exercise-id')?'data-exercise-id':'data-activity-id',key=card.getAttribute(attr);
+  const top0=card.getBoundingClientRect().top,st=ov.scrollTop;
+  const restore=()=>{if(!ov.classList.contains('open'))return;const c2=content.querySelector(`[${attr}="${CSS.escape(key)}"]`);if(!c2){ov.scrollTop=st;return}const d=c2.getBoundingClientRect().top-top0;if(Math.abs(d)>1)ov.scrollTop+=d};
+  setTimeout(restore,0);requestAnimationFrame(()=>requestAnimationFrame(restore));setTimeout(restore,150);setTimeout(restore,400);
+ },true);
+})();
+</script>
+
 </body></html>
