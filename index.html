@@ -6543,4 +6543,27 @@ body .sessionForm .form-grid > .field:has(.lifeos-duration-hm):has(.lifeos-durat
 })();
 </script>
 
+<script id="dashboard-order-script">
+/* Dashboard-Reihenfolge: Übersicht (Kennzahlen) → Kalender → Vergangene Trainings → Fokus */
+(function(){
+ function order(){
+  const v=document.getElementById('view-dashboard');if(!v)return;
+  const stats=v.querySelector(':scope > .stats'),hero=v.querySelector(':scope > .hero'),hist=v.querySelector('.dashboard-history');
+  const cal=document.getElementById('miniWeek')?.closest('.panel'),cols=cal?.parentElement;
+  if(!stats||!cal||!cols)return;
+  if(hero&&stats.compareDocumentPosition(hero)&Node.DOCUMENT_POSITION_FOLLOWING)hero.before(stats);
+  if(hist&&cal.nextElementSibling!==hist){cal.after(hist);hist.classList.add('dash-hist-moved')}
+ }
+ order();
+ const prev=renderDashboard;renderDashboard=function(){const r=prev.apply(this,arguments);order();return r};
+})();
+</script>
+<style id="dashboard-order-style">
+#view-dashboard .columns{display:flex!important;flex-direction:column!important;gap:18px!important}
+#view-dashboard .columns > *{width:auto!important;max-width:none!important}
+#view-dashboard .dash-hist-moved{margin:0!important;padding:18px 16px 14px!important;border:1px solid var(--line)!important;border-radius:18px!important;background:var(--panel)!important;border-top:1px solid var(--line)!important}
+#view-dashboard > .hero:not(:has(.dashboard-history)){display:none!important}
+#view-dashboard > .stats{margin-bottom:18px!important}
+</style>
+
 </body></html>
