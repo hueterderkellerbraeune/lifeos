@@ -4623,7 +4623,7 @@ document.getElementById('lifeosHome').addEventListener('click',event=>{
  };
  const hide=()=>{box.classList.remove('dragging','ready');box.style.transform='';box.style.opacity=''};
  document.addEventListener('touchstart',e=>{
-  if(busy||e.touches.length!==1||!atTop()||blocked()){start=null;return}
+  if(busy||e.touches.length!==1||!atTop()||blocked()||e.target.closest?.('#miniWeek')){start=null;return}
   start={x:e.touches[0].clientX,y:e.touches[0].clientY,active:false};pull=0;
  },{passive:true});
  document.addEventListener('touchmove',e=>{
@@ -5426,6 +5426,11 @@ html.lifeos-sheet-open,html.lifeos-sheet-open body{overflow:hidden}
 #quickActionsOverlay[data-kind="session"] .quick-actions-buttons .btn{width:100%;min-height:44px}
 #deleteQuickSession{background:#c0392b!important;border-color:#c0392b!important;color:#fff!important}
 </style>
+<style id="calendar-drag-style">
+.lifeos-drag-ghost{position:fixed;left:0;top:0;z-index:9999;pointer-events:none;padding:8px 14px;border-radius:999px;background:var(--green);color:var(--fc-button-text,#fff);font-weight:750;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.28);white-space:nowrap;max-width:70vw;overflow:hidden;text-overflow:ellipsis}
+#miniWeek .lifeos-drag-source{opacity:.45}
+#miniWeek .lifeos-drop-target{outline:3px dashed var(--green)!important;outline-offset:-2px;transform:scale(1.06);transition:transform .12s}
+</style>
 <script id="long-press-script">
 // Langes Drücken (≈0,5 s) auf ein Training im Dashboard – Verlauf, Karten oder Kalendertag – öffnet „Kopieren / Löschen“.
 (()=>{
@@ -5462,8 +5467,39 @@ html.lifeos-sheet-open,html.lifeos-sheet-open body{overflow:hidden}
   const t=e.target.closest(TARGET);if(!t)return;
   if(t.dataset.selectDate&&!sessionsOfDay(t.dataset.selectDate).length)return;
   cancel();el=t;start={x:e.clientX,y:e.clientY};t.classList.add('lifeos-pressing');
-  timer=setTimeout(()=>{const target=el;cancel();if(target)fire(target)},500);
+  timer=setTimeout(()=>{const target=el,p=start;cancel();if(!target)return;
+   // Kalendertag mit genau einem Training: Ziehen auf einen anderen Tag verschiebt es; Loslassen ohne Ziehen öffnet das Menü.
+   if(target.dataset.selectDate){const list=sessionsOfDay(target.dataset.selectDate);if(list.length===1){armDrag(target,list[0],p);return}}
+   fire(target)},500);
  },true);
+ let drag=null;
+ function armDrag(cell,s,p){
+  suppressUntil=performance.now()+100000;navigator.vibrate?.(15);
+  const ghost=document.createElement('div');ghost.className='lifeos-drag-ghost';ghost.textContent=(s.title||s.type||'Training');
+  document.body.append(ghost);cell.classList.add('lifeos-drag-source');
+  drag={cell,s,ghost,x0:p.x,y0:p.y,moved:false,over:null};place(p.x,p.y);
+ }
+ function place(x,y){if(!drag)return;drag.ghost.style.transform=`translate(${x}px,${y}px) translate(-50%,-140%)`;
+  const t=document.elementFromPoint(x,y)?.closest('#miniWeek [data-select-date]');
+  if(drag.over&&drag.over!==t)drag.over.classList.remove('lifeos-drop-target');
+  drag.over=t&&t!==drag.cell?t:null;drag.over?.classList.add('lifeos-drop-target');}
+ function move(x,y){if(!drag)return;if(!drag.moved&&Math.hypot(x-drag.x0,y-drag.y0)>8)drag.moved=true;place(x,y)}
+ function end(x,y,cancelled){if(!drag)return;const d=drag;drag=null;d.ghost.remove();d.cell.classList.remove('lifeos-drag-source');d.over?.classList.remove('lifeos-drop-target');
+  suppressUntil=performance.now()+400;
+  if(cancelled)return;
+  if(!d.moved){suppressUntil=performance.now()+700;openQuickActions('session',{sessionId:d.s.id});return}
+  const target=d.over?.dataset.selectDate;if(!target||target===d.s.date)return;
+  const old=d.s.date;d.s.date=target;
+  if(typeof save==='function'&&save()===false){d.s.date=old;return}
+  try{renderAll()}catch(_){}
+  toast?.('Training auf '+fmtDate(target)+' verschoben.');
+ }
+ window.addEventListener('touchmove',e=>{if(!drag)return;e.preventDefault();e.stopImmediatePropagation();const t=e.touches[0];move(t.clientX,t.clientY)},{capture:true,passive:false});
+ window.addEventListener('touchend',e=>{if(!drag)return;e.stopImmediatePropagation();const t=e.changedTouches[0];end(t.clientX,t.clientY,false)},{capture:true});
+ window.addEventListener('touchcancel',e=>{if(!drag)return;end(0,0,true)},{capture:true});
+ window.addEventListener('pointermove',e=>{if(!drag)return;e.stopImmediatePropagation();if(e.pointerType==='mouse')move(e.clientX,e.clientY)},{capture:true});
+ window.addEventListener('pointerup',e=>{if(!drag)return;e.stopImmediatePropagation();if(e.pointerType==='mouse')end(e.clientX,e.clientY,false)},{capture:true});
+ window.addEventListener('pointercancel',e=>{if(!drag)return;e.stopImmediatePropagation();if(e.pointerType==='mouse')end(0,0,true)},{capture:true});
  document.addEventListener('pointermove',e=>{if(start&&Math.hypot(e.clientX-start.x,e.clientY-start.y)>10)cancel()},true);
  ['pointerup','pointercancel','scroll'].forEach(type=>document.addEventListener(type,()=>{if(timer)cancel()},true));
  // Rechtsklick / Android-Langdruck-Menü ebenfalls abfangen.
