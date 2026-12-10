@@ -5771,16 +5771,17 @@ if("serviceWorker" in navigator&&window.isSecureContext){window.addEventListener
  const defs=[['all','Alle'],['Krafttraining','Kraft'],['Ausdauer','Ausdauer'],['Mobilität','Mobilität'],['fav','♥ Favoriten']];
  chips.innerHTML=defs.map(([v,l])=>`<button type="button" class="lib-chip" data-lib-chip="${v}">${l}</button>`).join('');
  filters.after(chips);
- const favOn=()=>list.querySelector('[data-lifeos-favorites-filter]')?.getAttribute('aria-pressed')==='true';
+ const favOn=()=>{try{return !!lifeosOnlyFavorites}catch(_){return false}};
+ const setFav=on=>{try{if(!!lifeosOnlyFavorites!==on){lifeosOnlyFavorites=on;renderExercises()}}catch(_){}};
  function syncChips(){const f=favOn();chips.querySelectorAll('.lib-chip').forEach(b=>{const v=b.dataset.libChip;const on=v==='fav'?f:(!f&&cat.value===v);b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on))})}
  chips.addEventListener('click',e=>{const b=e.target.closest('[data-lib-chip]');if(!b)return;const v=b.dataset.libChip;
-  if(v==='fav'){if(!favOn())list.querySelector('[data-lifeos-favorites-filter]')?.click();}
-  else{if(favOn())list.querySelector('[data-lifeos-favorites-filter]')?.click();cat.value=v;cat.dispatchEvent(new Event('change',{bubbles:true}));}
+  if(v==='fav'){cat.value='all';setFav(true);try{renderExercises()}catch(_){}}
+  else{setFav(false);cat.value=v;cat.dispatchEvent(new Event('change',{bubbles:true}));}
   syncChips();});
  const EQ={'Kein Gerät':''};
  function decorate(){
   const c=list.querySelector('.lifeos-library-count>span');
-  if(c&&/Tippe/.test(c.textContent))c.textContent=c.textContent.replace(/\s*·\s*Tippe.*$/,'');
+  if(c&&/Tippe/.test(c.textContent))c.textContent=c.textContent.replace(/\s*·\s*Tippe.*$/,'');if(c&&/^1 Übungen/.test(c.textContent))c.textContent=c.textContent.replace('1 Übungen','1 Übung');
   list.querySelectorAll('article.lifeos-library-card').forEach(a=>{
    const v=a.querySelector('.lifeos-card-visual'),name=a.querySelector('h3')?.textContent.trim()||'';
    if(v){const img=v.querySelector('img');const ok=img&&!img.hidden;v.classList.toggle('lib-nophoto',!ok);v.dataset.initial=name.charAt(0).toUpperCase();
@@ -5788,6 +5789,7 @@ if("serviceWorker" in navigator&&window.isSecureContext){window.addEventListener
    const body=a.querySelector('.lifeos-card-body');
    const p=a.querySelector('.lifeos-card-body p');if(p&&!p.querySelector('.lib-meta')){const k=(a.querySelector('.lifeos-card-kicker')?.textContent||'').trim();const m=document.createElement('span');m.className='lib-meta';m.textContent=k in EQ?EQ[k]:k;p.append(m);}
   });
+  const em=list.querySelector('.empty');if(em&&favOn()&&!em.dataset.libFav){em.dataset.libFav='1';em.innerHTML='<span>♡</span>Noch keine Favoriten. Tippe bei einer Übung auf das Herz, um sie hier zu sammeln.'}
   syncChips();
  }
  new MutationObserver(decorate).observe(list,{childList:true,subtree:false});
