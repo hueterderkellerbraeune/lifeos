@@ -6140,4 +6140,51 @@ details.cy-fold .notice,details.cy-fold .cycle-calendar-note{display:block!impor
 })();
 </script>
 
+<style id="history-clean-style">
+/* Verlauf: Trainingshistorie ruhiger und übersichtlicher */
+#view-progress #lifeos-v36-history{margin:0 0 14px!important;padding:14px 14px 10px!important;border:1px solid var(--line)!important;border-radius:16px!important;background:var(--panel)!important}
+#view-progress #lifeos-v36-history h3{margin:0 0 10px!important;font-size:19px}
+#view-progress #lifeos-v36-history .v36-controls{display:grid!important;grid-template-columns:1fr 112px;gap:8px!important;margin:0 0 6px!important}
+#view-progress #lifeos-v36-history .v36-controls input,#view-progress #lifeos-v36-history .v36-controls select{min-height:42px;padding:8px 12px!important;border:1px solid var(--line)!important;border-radius:12px!important;background:var(--fc-soft,transparent)!important;color:var(--ink)!important;font-size:14px}
+#view-progress #v36-count{border:0!important;padding:0!important;margin:0 0 4px!important;font-size:12.5px!important;color:var(--muted)}
+#view-progress .hist-month{margin:14px 0 2px;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+#view-progress #lifeos-v36-history .v36-item{display:grid!important;grid-template-columns:40px minmax(0,1fr) 34px;align-items:center;gap:12px!important;padding:10px 0!important;border-top:0!important;border-bottom:1px solid var(--line);cursor:pointer;-webkit-tap-highlight-color:transparent}
+#view-progress #lifeos-v36-history .v36-item:active{opacity:.7}
+#view-progress #lifeos-v36-history .hist-month + .v36-item{border-top:0!important}
+#view-progress #lifeos-v36-history .v36-item strong{font-size:15.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#view-progress #lifeos-v36-history .v36-item small{font-size:12.5px;color:var(--muted);margin-top:2px!important}
+#view-progress .hist-ico{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:19px;background:color-mix(in srgb,var(--green) 14%,transparent)}
+#view-progress #lifeos-v36-history .v36-item button[data-v36-id]{display:none!important}
+#view-progress #lifeos-v36-history .v36-item button.prg-del{width:34px!important;height:34px!important;border:0!important;background:transparent!important;color:var(--muted)!important;opacity:.7;font-size:16px!important;border-radius:10px!important}
+#view-progress #lifeos-v36-history .v36-item button.prg-del:active{color:#d0566a!important;opacity:1}
+#view-progress #lifeos-v36-history .v36-more{display:block;width:100%;margin:10px 0 2px!important;min-height:42px;border:1px solid var(--line)!important;border-radius:12px!important;background:transparent!important;color:var(--green)!important;font-weight:700}
+#view-progress #lifeos-v36-history .v36-more[hidden]{display:none!important}
+</style>
+<script id="history-clean-script">
+(function(){
+ const res=document.getElementById('v36-results');if(!res)return;
+ const ICON=t=>{t=String(t||'').toLowerCase();return /schwimm/.test(t)?'🏊':/rad|bike|cycl/.test(t)?'🚴':/lauf|ausdauer|cardio|run/.test(t)?'🏃':/mobil|yoga|dehn/.test(t)?'🧘':/kraft|ganzk|ober|unter|push|pull|bein/.test(t)?'🏋️':'💪'};
+ let busy=false;
+ function decorate(){
+  if(busy)return;busy=true;
+  try{
+   res.querySelectorAll('.hist-month').forEach(m=>m.remove());
+   let last='';
+   res.querySelectorAll('.v36-item').forEach(it=>{
+    const id=it.querySelector('[data-v36-id]')?.dataset.v36Id;const s=(data.sessions||[]).find(x=>x.id===id);
+    if(!it.querySelector('.hist-ico')){const ic=document.createElement('span');ic.className='hist-ico';ic.setAttribute('aria-hidden','true');ic.textContent=ICON((s?.type||'')+' '+(s?.title||''));it.prepend(ic)}
+    const sm=it.querySelector('small');if(sm&&/ 1 Übungen/.test(sm.textContent))sm.textContent=sm.textContent.replace(' 1 Übungen',' 1 Übung');
+    const d=s?.date||'';const key=d.slice(0,7);
+    if(key&&key!==last){last=key;const h=document.createElement('div');h.className='hist-month';h.textContent=new Date(d+'T12:00:00').toLocaleDateString('de-DE',{month:'long',year:'numeric'});it.before(h)}
+   });
+   const c=document.getElementById('v36-count');if(c&&/Trainingseinheit/.test(c.textContent)){const n=parseInt(c.textContent,10);if(Number.isFinite(n))c.textContent=n+(n===1?' Training':' Trainings')}
+  }finally{setTimeout(()=>{busy=false},0)}
+ }
+ new MutationObserver(()=>{if(!busy)setTimeout(decorate,0)}).observe(res,{childList:true});
+ res.addEventListener('click',e=>{if(e.target.closest('.prg-del'))return;const it=e.target.closest('.v36-item');if(!it)return;it.querySelector('[data-v36-id]')?.click()});
+ const per=document.getElementById('v36-period');if(per){const L={all:'Alle',30:'30 Tage',90:'90 Tage',365:'1 Jahr'};[...per.options].forEach(op=>{if(L[op.value])op.textContent=L[op.value]})}
+ decorate();
+})();
+</script>
+
 </body></html>
