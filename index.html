@@ -6100,4 +6100,44 @@ details.cy-fold .notice,details.cy-fold .cycle-calendar-note{display:block!impor
 (function(){const prev=navTo;navTo=function(view,...a){if(view==='tasks'||view==='habits'||view==='finance')view='dashboard';return prev.call(this,view,...a)};window.navTo=navTo})();
 </script>
 
+<style id="progress-delete-style">
+/* Fortschritt: Löschen in Verlauf und Messhistorie */
+#view-progress .v36-item{display:flex!important;align-items:center;gap:8px}
+#view-progress .v36-item > div:first-child{flex:1;min-width:0}
+#view-progress .v36-item .prg-del{flex:none;width:38px;height:38px;display:grid;place-items:center;border-radius:10px;border:1px solid var(--line);background:transparent;color:#d0566a;font-size:17px;cursor:pointer;padding:0}
+#view-progress #lifeos-v36-history .v36-item button.prg-del{width:38px!important;height:38px!important;padding:0!important;font-size:17px!important;color:#d0566a!important}
+#measurementList .table-wrap{overflow:visible!important}
+#measurementList table,#measurementList tbody{display:block;width:100%!important;min-width:0!important}
+#measurementList thead{display:none}
+#measurementList tr{display:grid;grid-template-columns:1fr auto auto;grid-template-areas:"date weight del" "extra extra del";align-items:center;column-gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+#measurementList tr:last-child{border-bottom:0}
+#measurementList td{padding:0!important;border:0!important}
+#measurementList td:nth-child(1){grid-area:date;font-weight:650}
+#measurementList td:nth-child(2){grid-area:weight;font-weight:750}
+#measurementList td:nth-child(3),#measurementList td:nth-child(4){grid-row:2;font-size:12.5px;color:var(--muted)}
+#measurementList td:nth-child(3){grid-column:1}
+#measurementList td:nth-child(4){grid-column:2}
+#measurementList td.prg-empty{display:none}
+#measurementList td:nth-child(3):not(.prg-empty)::before{content:'Taille: '}
+#measurementList td:nth-child(5){grid-area:del}
+#measurementList [data-delete-measurement]{width:38px;height:38px;min-height:0!important;padding:0!important;font-size:0!important;display:grid;place-items:center;border-radius:10px!important;background:transparent!important;border:1px solid var(--line)!important;color:#d0566a!important;box-shadow:none!important}
+#measurementList [data-delete-measurement]::before{content:'🗑';font-size:17px}
+</style>
+<script id="progress-delete-script">
+(function(){
+ function decorate(){
+  document.querySelectorAll('#v36-results .v36-item').forEach(it=>{
+   if(it.querySelector('.prg-del'))return;const id=it.querySelector('[data-v36-id]')?.dataset.v36Id;if(!id)return;
+   const b=document.createElement('button');b.type='button';b.className='prg-del';b.dataset.deleteSession=id;b.title='Training löschen';b.setAttribute('aria-label','Training löschen');b.textContent='🗑';it.append(b);
+  });
+  document.querySelectorAll('#measurementList td').forEach(td=>{td.classList.toggle('prg-empty',td.textContent.trim()==='—'||td.textContent.trim()==='')});
+ }
+ const v=document.getElementById('view-progress');if(!v)return;
+ new MutationObserver(()=>{if(document.querySelector('#v36-results .v36-item:not(:has(.prg-del))')||document.querySelector('#measurementList td:not(.prg-empty)')!==null)decorate()}).observe(v,{childList:true,subtree:true});
+ decorate();
+ // Nach dem Löschen eines Trainings Verlauf sofort aktualisieren
+ document.addEventListener('click',e=>{if(e.target.closest('#v36-results .prg-del'))setTimeout(()=>{try{renderAll()}catch(_){}},0)});
+})();
+</script>
+
 </body></html>
