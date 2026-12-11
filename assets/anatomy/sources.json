@@ -1,14 +1,31 @@
 {
-  "package": "react-native-body-highlighter",
-  "version": "3.2.0",
-  "license": "MIT",
-  "author": "ELABBASSI Hicham",
-  "tarball": "https://registry.npmjs.org/react-native-body-highlighter/-/react-native-body-highlighter-3.2.0.tgz",
-  "integrity": "sha512-BxWwcX8PtbKr3X0bW0n4OyPT6b+2R9IUqDyMgq8PP6IhJouSt9ik10a3c7PRYOlA2DdrBjLFiwamqhsMS2BfeQ==",
-  "sourceFiles": [
-    "dist/assets/bodyFront.js",
-    "dist/assets/bodyBack.js",
-    "dist/components/SvgMaleWrapper.js"
-  ],
-  "adaptations": "Extracted vector paths only; rendered without React Native. Added exercise-specific highlighting, gradients and German labels."
+  "current": {
+    "package": "js-rich-body-highlighter",
+    "version": "0.1.1",
+    "license": "MIT",
+    "tarball": "https://registry.npmjs.org/js-rich-body-highlighter/-/js-rich-body-highlighter-0.1.1.tgz",
+    "integrity": "sha512-IcyVbTXwsliUxvSpxbA0eLG6JuFj6Zb7L5is817CU8EtqOoFOvSIoEx/TcZOOA4VIXB0BQDpVkt9QN4fToqYlQ==",
+    "files": [
+      "dist/bodies/male-front-light.webp",
+      "dist/bodies/male-back-light.webp",
+      "dist/bodies/male-front-dark.webp",
+      "dist/bodies/male-back-dark.webp",
+      "male muscle masks from dist/chunk-CGKLCEZK.js"
+    ],
+    "adaptations": "Male body only; offsets converted to viewBox units; added own approximations for adductors, hip flexors, tibialis anterior, gluteus medius and rotator cuff."
+  },
+  "fallback": {
+    "package": "react-native-body-highlighter",
+    "version": "3.2.0",
+    "license": "MIT",
+    "author": "ELABBASSI Hicham",
+    "tarball": "https://registry.npmjs.org/react-native-body-highlighter/-/react-native-body-highlighter-3.2.0.tgz",
+    "integrity": "sha512-BxWwcX8PtbKr3X0bW0n4OyPT6b+2R9IUqDyMgq8PP6IhJouSt9ik10a3c7PRYOlA2DdrBjLFiwamqhsMS2BfeQ==",
+    "sourceFiles": [
+      "dist/assets/bodyFront.js",
+      "dist/assets/bodyBack.js",
+      "dist/components/SvgMaleWrapper.js"
+    ],
+    "adaptations": "Extracted vector paths only; rendered without React Native. Added exercise-specific highlighting, gradients and German labels."
+  }
 }
