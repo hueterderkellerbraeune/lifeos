@@ -489,9 +489,11 @@ function getMuscleGroups(ex){if(MUSCLE_MAP[ex.id])return MUSCLE_MAP[ex.id];const
 function muscleFigure(side,primary,secondary){
  const model=window.LIFEOS_ANATOMY_MODEL?.[side==='front'?'front':'back'];
  if(!model)return '<p class="sub">Die Muskelkarte konnte nicht geladen werden. Bitte lade die Seite neu.</p>';
- const groups={chest:['chest'],abs:['abs','obliques'],back:['trapezius','upper-back','lower-back'],lats:['upper-back'],upperBack:['upper-back'],lowerBack:['lower-back'],traps:['trapezius'],shoulders:['deltoids'],biceps:['biceps'],triceps:['triceps'],forearms:['forearm'],quadriceps:['quadriceps'],hamstrings:['hamstring'],glutes:['gluteal'],calves:['calves'],adductors:['adductors'],abductors:['gluteal'],hips:['adductors','gluteal'],neck:['neck']};
- const primaryParts=new Set(primary.flatMap(g=>groups[g]||[])),secondaryParts=new Set(secondary.flatMap(g=>groups[g]||[]));
- const names={chest:'Brustmuskulatur',obliques:'Seitliche Bauchmuskeln',abs:'Gerade Bauchmuskeln',biceps:'Bizeps',triceps:'Trizeps',neck:'Nacken und Hals',trapezius:'Trapezmuskel',deltoids:'Schultermuskulatur',adductors:'Oberschenkelinnenseite',quadriceps:'Oberschenkelvorderseite',calves:'Waden',forearm:'Unterarme','upper-back':'Oberer Rücken und Latissimus','lower-back':'Unterer Rücken',gluteal:'Gesäßmuskulatur',hamstring:'Oberschenkelrückseite'};
+ const groups={chest:['chest'],abs:['abs'],back:['trapezius','upper-back','lower-back'],lats:['upper-back'],upperBack:['upper-back'],lowerBack:['lower-back'],traps:['trapezius'],shoulders:['deltoids'],biceps:['biceps'],triceps:['triceps'],forearms:['forearm'],quadriceps:['quadriceps'],hamstrings:['hamstring'],glutes:['gluteal'],calves:['calves'],adductors:['adductors'],abductors:['gluteal'],hips:['adductors','gluteal'],neck:['neck']};
+ const sideMap={frontDelts:{front:['deltoids']},rearDelts:{back:['deltoids']},sideDelts:{front:['deltoids'],back:['deltoids']},rotatorCuff:{back:['deltoids']},obliques:{front:['obliques']},hipFlexors:{front:['quadriceps']},tibialis:{front:['tibialis']},tibialisPost:{front:['calves'],back:['calves']},serratus:{front:['obliques']}};
+ const parts=g=>sideMap[g]?(sideMap[g][side]||[]):(groups[g]||[]);
+ const primaryParts=new Set(primary.flatMap(parts)),secondaryParts=new Set(secondary.flatMap(parts).filter(p=>!primary.flatMap(parts).includes(p)));
+ const names={chest:'Brustmuskulatur',obliques:'Seitliche Bauchmuskeln',abs:'Gerade Bauchmuskeln',biceps:'Bizeps',triceps:'Trizeps',neck:'Nacken und Hals',trapezius:'Trapezmuskel',deltoids:'Schultermuskulatur',adductors:'Oberschenkelinnenseite',quadriceps:'Oberschenkelvorderseite',calves:'Waden',forearm:'Unterarme','upper-back':'Oberer Rücken und Latissimus','lower-back':'Unterer Rücken',gluteal:'Gesäßmuskulatur',hamstring:'Oberschenkelrückseite',tibialis:'Schienbeinmuskel'};
  const id='lifeos-anatomy-'+(muscleFigure.sequence=(muscleFigure.sequence||0)+1);
  const mainLabels=primary.map(g=>MUSCLE_GROUPS[g]||g).join(', '),helpLabels=secondary.map(g=>MUSCLE_GROUPS[g]||g).join(', ');
  const defs=`<defs><radialGradient id="${id}-neutral" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#ead7c5"/><stop offset=".55" stop-color="#d0ad91"/><stop offset="1" stop-color="#a77c60"/></radialGradient><radialGradient id="${id}-primary" cx="35%" cy="30%" r="85%"><stop offset="0" stop-color="#f4867d"/><stop offset=".55" stop-color="#d64c43"/><stop offset="1" stop-color="#8b2d2a"/></radialGradient><radialGradient id="${id}-secondary" cx="35%" cy="30%" r="85%"><stop offset="0" stop-color="#ffdf9a"/><stop offset=".55" stop-color="#e7a63e"/><stop offset="1" stop-color="#ae702b"/></radialGradient></defs>`;
@@ -6636,6 +6638,79 @@ body .sessionForm .form-grid > .field:has(.lifeos-duration-hm):has(.lifeos-durat
   if(lb&&lb.textContent!=='Neues Datum')lb.textContent='Neues Datum';
   if(ds&&cp&&ds.textContent!=='Auf ein anderes Datum kopieren oder verschieben.')ds.textContent='Auf ein anderes Datum kopieren oder verschieben.'};
  new MutationObserver(fix).observe(c,{childList:true,subtree:true});fix();})();
+</script>
+
+<script id="muscle-map-curated-script">
+/* Übungsbibliothek: geprüfte, detailliertere Muskelzuordnung je Übung (hat Vorrang vor Foto-Datenbank und Textregeln). */
+(function(){
+ Object.assign(MUSCLE_GROUPS,{frontDelts:'Vordere Schulter',sideDelts:'Seitliche Schulter',rearDelts:'Hintere Schulter',rotatorCuff:'Rotatorenmanschette',obliques:'Seitliche Bauchmuskeln',hipFlexors:'Hüftbeuger',tibialis:'Vorderer Schienbeinmuskel',tibialisPost:'Hinterer Schienbeinmuskel',abs:'Gerade Bauchmuskeln',lats:'Latissimus',upperBack:'Oberer/mittlerer Rücken',lowerBack:'Rückenstrecker',abductors:'Äußere Hüfte (Abduktoren)',adductors:'Oberschenkelinnenseite (Adduktoren)'});
+ const C={
+  e1:[['quadriceps','glutes'],['hamstrings','adductors','calves']],
+  e2:[['chest'],['frontDelts','triceps']],
+  e3:[['lats'],['biceps','rearDelts','upperBack','forearms']],
+  e4:[['hamstrings'],['calves']],
+  e5:[['quadriceps','calves'],['glutes','hamstrings','hipFlexors']],
+  e6:[['quadriceps'],['glutes','hamstrings','calves']],
+  e8:[['quadriceps'],[]],
+  e9:[['abductors'],['glutes']],
+  e10:[['adductors'],[]],
+  e11:[['calves'],[]],
+  e12:[['upperBack','lats'],['biceps','rearDelts','traps']],
+  e13:[['frontDelts','sideDelts'],['triceps','traps']],
+  e14:[['chest'],['frontDelts']],
+  e15:[['rearDelts'],['upperBack','traps']],
+  e16:[['lowerBack'],['glutes','hamstrings']],
+  e17:[['abs'],['obliques']],
+  e18:[['upperBack','lats'],['biceps','rearDelts','traps']],
+  e19:[['triceps'],[]],
+  e20:[['biceps'],['forearms']],
+  e21:[['rearDelts','rotatorCuff'],['traps','upperBack']],
+  e22:[['chest'],['frontDelts']],
+  e23:[['lats'],['biceps','upperBack','rearDelts']],
+  e24:[['lats'],['biceps','upperBack','forearms']],
+  e25:[['quadriceps','glutes'],['adductors','hamstrings']],
+  e26:[['quadriceps','glutes'],['adductors']],
+  e27:[['glutes'],['hamstrings','lowerBack']],
+  e28:[['lowerBack','abs'],['glutes','rearDelts']],
+  e29:[['abs'],['obliques','hipFlexors']],
+  e30:[['chest'],['frontDelts','triceps']],
+  e31:[['chest'],['frontDelts','triceps','abs']],
+  e32:[['abductors'],['glutes']],
+  e33:[['calves'],[]],
+  e34:[['chest'],['frontDelts','triceps']],
+  e35:[['lats','upperBack'],['biceps','rearDelts']],
+  e36:[['sideDelts'],['traps']],
+  e37:[['biceps'],['forearms']],
+  e38:[['triceps'],[]],
+  e39:[['quadriceps','glutes'],['adductors','abs']],
+  e40:[['hamstrings','glutes'],['lowerBack','forearms']],
+  e41:[['quadriceps','glutes'],['adductors','hamstrings','lowerBack']],
+  e42:[['upperBack','lats'],['biceps','rearDelts','lowerBack']],
+  e43:[['chest'],['frontDelts','triceps']],
+  e46:[['quadriceps','glutes'],['hamstrings','calves','chest','upperBack']],
+  e47:[['quadriceps','upperBack','lats'],['glutes','hamstrings','biceps','lowerBack']],
+  e48:[['quadriceps'],['glutes','hamstrings','calves']],
+  e49:[['quadriceps','glutes'],['calves','hamstrings']],
+  e50:[['quadriceps'],['glutes','hamstrings','chest','upperBack','triceps']],
+  e51:[['obliques','upperBack'],['lowerBack']],
+  e52:[['lowerBack','upperBack'],['abs']],
+  e53:[['chest'],['frontDelts','biceps']],
+  e54:[['hipFlexors'],['abs']],
+  e55:[['calves'],['tibialis']],
+  e56:[['hamstrings'],['calves','lowerBack']],
+  e57:[['traps','upperBack'],['rearDelts']],
+  e58:[['neck'],['traps']],
+  e61:[['lats','shoulders'],['chest','triceps','abs','glutes','quadriceps','hamstrings']],
+  e62:[['rotatorCuff'],['rearDelts']],
+  e63:[['tibialisPost'],['tibialis']],
+  e64:[['calves'],[]],
+  e65:[['glutes'],['hamstrings','adductors']]
+ };
+ window.LIFEOS_CURATED_MUSCLES=C;
+ Object.assign(MUSCLE_MAP,C);
+ const prev=lifeosExerciseMuscles;
+ lifeosExerciseMuscles=function(ex){return C[ex?.id]?C[ex.id].map(a=>[...a]):prev.apply(this,arguments)};
+})();
 </script>
 
 </body></html>
