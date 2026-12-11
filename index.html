@@ -331,6 +331,7 @@
 #lifeosBackBtn:not(:disabled):hover{background:#e5f5ec}
 @media(max-width:680px){#lifeosBackBtn{padding:9px 11px}#lifeosBackBtn .lifeos-back-label{display:none}}
 </style><script src="assets/anatomy/muscle-model.js"></script>
+<script src="assets/anatomy/rich-model.js"></script>
 </head>
 <body><div class="app"><aside class="sidebar" id="sidebar"><a class="brand" id="lifeosHome" href="#dashboard" aria-label="LifeOS – zum Dashboard"><span class="logo" aria-hidden="true">✳</span><span><strong>LifeOS</strong><small>Mehr Struktur. Mehr du.</small></span></a><div><div class="nav-label">ÜBERSICHT</div><nav class="nav" id="nav"><button class="active" data-view="dashboard"><span class="ico">⌂</span>Dashboard</button><button data-view="week"><span class="ico">▦</span>Monatsplan</button><button data-view="exercises"><span class="ico">✚</span>Übungsbibliothek</button><button data-view="sessions"><span class="ico">☑</span>Trainingsprotokoll</button><button data-view="cycle"><span class="ico">♡</span>Zyklus & Befinden</button><button data-view="progress"><span class="ico">▥</span>Fortschritt</button></nav></div><div><div class="nav-label">DEIN LEBEN</div><nav class="nav"><button data-view="nutrition"><span class="ico">♧</span>Ernährung <span class="pill">Später</span></button><button data-view="sleep"><span class="ico">☾</span>Schlaf & Erholung <span class="pill">Später</span></button></nav></div><div style="margin-top:auto"><div class="nav-label">SYSTEM</div><nav class="nav"><button data-view="settings"><span class="ico">⚙</span>Einstellungen & Daten</button></nav><div class="side-note"><b>Kleine Schritte. Große Ziele.</b>Dein persönlicher Fortschritt beginnt mit dem nächsten Schritt.</div></div></aside><div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
 <main class="main"><header class="topbar"><button class="mobile-menu" id="menuBtn" aria-label="Menü öffnen">☰</button><div><div class="eyebrow" id="topDate">DEIN PERSÖNLICHER ÜBERBLICK</div><h1 id="pageTitle">LifeOS</h1></div><div class="avatar" title="Dein Profil">L</div></header>
@@ -6710,6 +6711,63 @@ body .sessionForm .form-grid > .field:has(.lifeos-duration-hm):has(.lifeos-durat
  Object.assign(MUSCLE_MAP,C);
  const prev=lifeosExerciseMuscles;
  lifeosExerciseMuscles=function(ex){return C[ex?.id]?C[ex.id].map(a=>[...a]):prev.apply(this,arguments)};
+})();
+</script>
+
+<style id="rich-muscle-map-style">
+/* Detaillierte Muskelkarte (gezeichneter Körper) */
+.rich-muscle-figure{display:block;width:100%;height:auto;max-height:360px;isolation:isolate}
+.rich-muscle-figure .ana-dark{display:none}
+html[data-lifeos-theme="dark"] .rich-muscle-figure .ana-light{display:none}
+html[data-lifeos-theme="dark"] .rich-muscle-figure .ana-dark{display:inline}
+.rich-muscle-figure .m{mix-blend-mode:multiply}
+.rich-muscle-figure .m.c{mix-blend-mode:hard-light}
+html[data-lifeos-theme="dark"] .rich-muscle-figure .m{mix-blend-mode:hard-light;opacity:.85}
+.real-muscle-map{gap:4px!important}
+.real-muscle-map figure{background:transparent!important}
+.rm-toggle{display:none}
+@media (max-width:700px){
+ .real-muscle-map.rm-single{grid-template-columns:1fr!important;padding-top:4px}
+ .real-muscle-map.rm-single figure{display:none}
+ .real-muscle-map.rm-single[data-side="front"] figure.rm-front,.real-muscle-map.rm-single[data-side="back"] figure.rm-back{display:block}
+ .real-muscle-map.rm-single .rich-muscle-figure{max-height:none;width:100%;margin:0 auto}
+ .real-muscle-map.rm-single figcaption{display:none}
+ .rm-toggle{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:3px;margin:0 0 6px;border-radius:12px;background:var(--fc-soft);border:1px solid var(--line)}
+ .rm-toggle button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:13.5px;font-weight:700;padding:8px;border-radius:9px;cursor:pointer}
+ .rm-toggle button.on{background:var(--panel);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+}
+</style>
+<script id="rich-muscle-map-script">
+(function(){
+ const R=window.LIFEOS_RICH_ANATOMY;if(!R)return;
+ const MAP={chest:['pectoralis'],abs:['rectus_abdominis'],obliques:['obliques'],serratus:['obliques'],back:['lats','upper_back','lower_back'],lats:['lats'],upperBack:['upper_back'],traps:['trapezius','upper_back'],lowerBack:['lower_back'],shoulders:['deltoids','deltoids_back'],frontDelts:['deltoids'],sideDelts:['deltoids','deltoids_back'],rearDelts:['deltoids_back'],rotatorCuff:['rotator'],biceps:['biceps'],triceps:['triceps'],forearms:['forearms','forearms_back'],quadriceps:['quadriceps'],hamstrings:['hamstrings'],glutes:['glutes'],abductors:['gmed'],adductors:['adductors'],hips:['adductors','gmed'],hipFlexors:['hipflexors'],calves:['calves','calves_back'],tibialis:['tibialis'],tibialisPost:['calves_back','calves'],neck:['trapezius']};
+ const NAMES={pectoralis:'Brust',rectus_abdominis:'Gerade Bauchmuskeln',obliques:'Seitliche Bauchmuskeln',deltoids:'Schulter',deltoids_back:'Hintere Schulter',biceps:'Bizeps',forearms:'Unterarme',forearms_back:'Unterarme',trapezius:'Trapezmuskel',quadriceps:'Oberschenkelvorderseite',calves:'Waden',calves_back:'Waden',hamstrings:'Beinrückseite',glutes:'Gesäß',lower_back:'Rückenstrecker',lats:'Latissimus',upper_back:'Trapezmuskel / oberer Rücken',triceps:'Trizeps',adductors:'Adduktoren',hipflexors:'Hüftbeuger',tibialis:'Schienbeinmuskel',gmed:'Äußere Hüfte (Gluteus medius)',rotator:'Rotatorenmanschette'};
+ const COL={primary:'#e0473e',secondary:'#f2a33a'};
+ let seq=0;
+ const legacy=muscleFigure;
+ muscleFigure=function(side,primary,secondary){
+  try{
+   const ids=gs=>new Set((gs||[]).flatMap(g=>MAP[g]||[]));
+   const P=ids(primary),S=ids(secondary);P.forEach(x=>S.delete(x));
+   const ms=R.muscles.filter(m=>m.view===side);
+   const shapes=ms.filter(m=>P.has(m.id)||S.has(m.id)).sort((a,b)=>((a.custom?2:0)+(P.has(a.id)?1:0))-((b.custom?2:0)+(P.has(b.id)?1:0))).map(m=>{const st=P.has(m.id)?'primary':'secondary';return `<path class="m ${st}${m.custom?' c':''}" d="${m.d}"${m.t[0]||m.t[1]?` transform="translate(${m.t[0]} ${m.t[1]})"`:''} fill="${COL[st]}" opacity="${st==='primary'?.9:.8}"><title>${esc(NAMES[m.id]||m.id)}${st==='primary'?' – Hauptmuskulatur':' – unterstützend'}</title></path>`}).join('');
+   const id='rich-ana-'+(++seq);
+   const label=(gs)=>(gs||[]).map(g=>MUSCLE_GROUPS[g]||g).join(', ')||'nicht festgelegt';
+   return `<svg class="rich-muscle-figure" viewBox="${R.viewBox}" role="img" aria-labelledby="${id}-t" xmlns="http://www.w3.org/2000/svg"><title id="${id}-t">${side==='front'?'Vorderansicht':'Rückansicht'} – Hauptmuskeln: ${esc(label(primary))}; unterstützend: ${esc(label(secondary))}</title><image class="ana-light" href="assets/anatomy/male-${side}-light.webp" width="${R.w}" height="${R.h}"/><image class="ana-dark" href="assets/anatomy/male-${side}-dark.webp" width="${R.w}" height="${R.h}"/>${shapes}</svg>`;
+  }catch(e){return legacy.apply(this,arguments)}
+ };
+ // Handy: eine große Ansicht mit Umschalter Vorderseite/Rückseite
+ function single(root){root.querySelectorAll?.('.real-muscle-map:not(.rm-single)').forEach(map=>{
+  const figs=map.querySelectorAll(':scope > figure');if(figs.length!==2)return;figs[0].classList.add('rm-front');figs[1].classList.add('rm-back');
+  const count=f=>f.querySelectorAll('.m.primary').length*2+f.querySelectorAll('.m.secondary').length;
+  map.dataset.side=count(figs[1])>count(figs[0])?'back':'front';map.classList.add('rm-single');
+  const t=document.createElement('div');t.className='rm-toggle';t.innerHTML='<button type="button" data-rm="front">Vorderseite</button><button type="button" data-rm="back">Rückseite</button>';
+  const sync=()=>t.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.rm===map.dataset.side));
+  t.addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;map.dataset.side=b.dataset.rm;sync()});sync();map.before(t);
+ })}
+ // Bildnachweis anpassen
+ const fix=root=>root.querySelectorAll?.('.anatomy-credit').forEach(p=>{if(!p.dataset.rich){p.dataset.rich='1';p.innerHTML='Muskelgrafik: js-rich-body-highlighter · <a href="assets/anatomy/LICENSE-js-rich-body-highlighter.txt" target="_blank" rel="noopener">MIT-Lizenz</a> · ergänzt für LifeOS'}});
+ new MutationObserver(()=>{fix(document);single(document)}).observe(document.body,{childList:true,subtree:true});
 })();
 </script>
 
