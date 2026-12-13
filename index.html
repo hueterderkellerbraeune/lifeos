@@ -6802,4 +6802,105 @@ input.act-hm-total{display:none!important}
 })();
 </script>
 
+<style id="kcal-estimate-style">
+/* Kalorien-Schätzung */
+.kcal-est{grid-column:1 / -1;display:flex;align-items:center;gap:8px;margin:2px 0 4px;padding:9px 12px;border-radius:12px;background:color-mix(in srgb,#f2a33a 14%,transparent);color:var(--ink);font-size:13.5px}
+.kcal-est b{font-size:15px}
+.kcal-est small{color:var(--muted);font-size:12px}
+.kcal-total{display:flex;justify-content:space-between;align-items:center;margin:8px 0 0;padding:10px 14px;border-radius:14px;border:1px solid var(--line);font-size:14px}
+.kcal-total b{font-size:16px}
+.kcal-profile{margin:0 0 14px}
+.kcal-profile .kp-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.kcal-profile label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:700;color:var(--muted)}
+.kcal-profile input,.kcal-profile select{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--fc-soft);color:var(--ink);padding:8px 12px;font:inherit}
+.kcal-profile p{font-size:12.5px;color:var(--muted);margin:8px 0 0}
+#view-progress > .stats .stat.kcal-stat{grid-column:1 / -1}
+#view-progress[data-prg="body"] > .kcal-profile{display:block!important}
+.ls-stats .ls-stat.kcal-tile strong{color:#e08a2c}
+</style>
+<script id="kcal-estimate-script">
+/* Kalorien automatisch schätzen (MET × Gewicht × Zeit; mit Puls + Profil: Keytel-Formel; Rad mit Watt: ACSM-Formel).
+   Eingetragene kcal haben immer Vorrang. Werte sind Schätzungen. */
+(function(){
+ const MET={e5:6.0,e6:6.8,e7:2.3,e46:5.0,e47:7.0,e48:5.5,e49:6.0,e50:8.0,e51:2.3,e52:2.3,e53:2.3,e54:2.3,e55:2.3,e56:2.3,e57:2.3,e58:2.0,e59:1.3,e60:2.3,e61:6.0};
+ const BIKES=new Set(['e6','e48','e50']);
+ const num=v=>{const n=Number(String(v??'').replace(',','.'));return Number.isFinite(n)&&n>0?n:0};
+ function weight(){const ms=(data.measurements||[]).filter(m=>num(m.weight)).sort((a,b)=>String(a.date).localeCompare(String(b.date)));return ms.length?{kg:num(ms.at(-1).weight),known:true}:{kg:75,known:false}}
+ function profile(){const p=data.settings?.profile||{};return {age:num(p.age),sex:p.sex==='f'||p.sex==='m'?p.sex:''}}
+ const exById=id=>(data.exercises||[]).find(e=>e.id===id);
+ const isActivity=id=>{const e=exById(id);return !!e&&e.category!=='Krafttraining'};
+ function minutesOf(d){return num(d?.activityMinutes)||(num(d?.durationSeconds)/60)}
+ // Schätzung für eine Ausdauer-/Mobilitätsübung
+ function entry(id,d){
+  d=d||{};const kg=weight().kg,min=minutesOf(d);
+  if(num(d.activityKcal))return {kcal:Math.round(num(d.activityKcal)),manual:true,min};
+  if(!min)return {kcal:0,min:0};
+  const hr=num(d.heartRateBpm),pr=profile();
+  if(hr>=80&&hr<=205&&pr.age&&pr.sex){const k=pr.sex==='m'?(-55.0969+0.6309*hr+0.1988*kg+0.2017*pr.age)/4.184:(-20.4022+0.4472*hr-0.1263*kg+0.074*pr.age)/4.184;if(k>0)return {kcal:Math.round(k*min),min,how:'Puls'}}
+  let met=MET[id]||(exById(id)?.category==='Mobilität'?2.3:5.0),how='MET';
+  if(id==='e5'){const km=num(d.distanceKm),v=km?km/(min/60):0,inc=num(d.inclinePercent);if(v){met=v<6.5?Math.max(2.5,0.75*v-0.25):v*1.0;met+=inc*(v<6.5?0.35:0.2);how='Tempo'}}
+  if(BIKES.has(id)&&num(d.averagePowerWatts)){const w=num(d.averagePowerWatts);met=(7+10.8*w/kg)/3.5;how='Watt'}
+  if(id==='e61'){const m=num(d.laps)*num(d.laneLengthM)||num(d.distanceKm)*1000,v=m?m/min:0;if(v){met=v<30?6.0:v<45?8.3:9.8;how='Tempo'}}
+  return {kcal:Math.round(met*kg*min/60),min,how,met};
+ }
+ // Schätzung für ein ganzes Training
+ function session(s){
+  if(!s)return {kcal:0};lifeosEnsureEntries(s);
+  let total=0,actMin=0,hasStrength=false,anyManual=false;
+  s.exerciseIds.forEach((id,i)=>{const key=s.exerciseEntryIds[i];if(isActivity(id)){const r=entry(id,s.exerciseDetails?.[key]);total+=r.kcal;actMin+=r.min||0;if(r.manual)anyManual=true}else hasStrength=true});
+  const dur=num(s.duration);
+  if(hasStrength||!s.exerciseIds.length){const rest=Math.max(0,dur-actMin);const met=s.type==='Mobilität'?2.5:s.type==='Ausdauer'?6.0:5.0;total+=Math.round(met*weight().kg*rest/60)}
+  return {kcal:Math.round(total),manual:anyManual};
+ }
+ window.lifeosKcal={entry,session,weight};
+ const fmt=n=>new Intl.NumberFormat('de-DE').format(n);
+ // Anzeige in der Trainingsansicht
+ const ov=document.getElementById('sessionDetailOverlay'),content=document.getElementById('sessionDetailContent');
+ const cur=()=>data.sessions.find(x=>x.id===ov?.dataset.activeSessionId);
+ function liveDetails(card){const d={};card.querySelectorAll('[data-activity-field]').forEach(i=>{if(i.value!=='')d[i.dataset.activityField]=i.value});
+  const rt=[...card.querySelectorAll('[data-running-time]')];if(rt.length===3){const [hh,mm,ss]=rt.map(i=>num(i.value));const sec=hh*3600+mm*60+ss;if(sec)d.durationSeconds=sec}
+  return d}
+ function updCard(card){
+  const s=cur();if(!s)return;const key=card.dataset.activityId;lifeosEnsureEntries(s);const id=s.exerciseIds[s.exerciseEntryIds.indexOf(key)];if(!id||!isActivity(id))return;
+  const stored=s.exerciseDetails?.[key]||{},live=liveDetails(card),d={...stored,...live};
+  if(card.querySelector('[data-activity-field="activityKcal"]')&&!live.activityKcal)delete d.activityKcal;
+  const r=entry(id,d);
+  let el=card.querySelector('.kcal-est');const grid=card.querySelector('.form-grid')||card.querySelector('.training-exercise-body')||card;
+  if(!el){el=document.createElement('div');el.className='kcal-est';grid.append(el)}
+  const kIn=card.querySelector('[data-activity-field="activityKcal"]');
+  if(r.manual){el.innerHTML=`🔥 <b>${fmt(r.kcal)} kcal</b> <small>eingetragen</small>`}
+  else if(r.kcal){el.innerHTML=`🔥 <b>≈ ${fmt(r.kcal)} kcal</b> <small>geschätzt${r.how==='Puls'?' über Puls':r.how==='Watt'?' über Watt':r.how==='Tempo'?' über Tempo':''}${weight().known?'':' · Gewicht eintragen für genauere Werte'}</small>`}
+  else el.innerHTML=`🔥 <small>Dauer eintragen, dann schätzt die App die Kalorien.</small>`;
+  if(kIn)kIn.placeholder=r.kcal&&!r.manual?'≈ '+r.kcal+' (geschätzt)':'Optional';
+ }
+ function decorate(){
+  if(!content||!ov?.classList.contains('open'))return;
+  content.querySelectorAll('[data-activity-id]').forEach(c=>{if(!c.parentElement.closest('[data-activity-id]'))updCard(c)});
+  const s=cur();const st=content.querySelector('.ls-stats');
+  if(s&&st&&!st.querySelector('.kcal-tile')){const r=session(s);if(r.kcal){const t=document.createElement('div');t.className='ls-stat kcal-tile';t.innerHTML=`<strong>${r.manual?'':'≈ '}${fmt(r.kcal)}</strong><small>kcal</small>`;st.append(t)}}
+ }
+ if(content){
+  let tm=0;content.addEventListener('input',e=>{const c=e.target.closest('[data-activity-id]');if(!c)return;clearTimeout(tm);tm=setTimeout(()=>updCard(c),120)});
+  const prev=showSessionDetails;showSessionDetails=function(){const r=prev.apply(this,arguments);try{decorate()}catch(err){console.warn(err)}return r};
+  new MutationObserver(()=>{if(content.querySelector('[data-activity-id]:not(:has(.kcal-est))')||content.querySelector('.ls-stats:not(:has(.kcal-tile))'))try{decorate()}catch(_){}}).observe(content,{childList:true,subtree:true});
+ }
+ // Fortschritt: Kalorien der letzten 7 Tage + Profil für die Puls-Formel
+ function progress(){
+  const v=document.getElementById('view-progress');if(!v)return;const stats=v.querySelector(':scope > .stats');
+  if(stats){let t=stats.querySelector('.kcal-stat');if(!t){t=document.createElement('div');t.className='stat kcal-stat';stats.append(t)}
+   const to=new Date(),from=new Date();from.setDate(to.getDate()-6);const iso=d=>d.toISOString().slice(0,10);
+   const done=(data.sessions||[]).filter(s=>s.status==='completed'&&s.date>=iso(from)&&s.date<=iso(to));
+   const k=done.reduce((a,s)=>a+session(s).kcal,0);
+   t.innerHTML=`<span>Kalorien (geschätzt)</span><strong>${k?'≈ '+fmt(k):'0'}</strong><small>kcal · letzte 7 Tage</small>`}
+  const host=document.getElementById('measurementFormWrap');
+  if(host&&!v.querySelector('.kcal-profile')){const p=document.createElement('section');p.className='panel kcal-profile';const pr=data.settings?.profile||{};
+   p.innerHTML=`<div class="panel-head"><h3>Profil für Kalorien</h3></div><div class="kp-grid"><label>Alter<input type="number" inputmode="numeric" min="10" max="100" data-kp="age" value="${esc(pr.age||'')}" placeholder="z. B. 30"></label><label>Geschlecht<select data-kp="sex"><option value="">–</option><option value="m"${pr.sex==='m'?' selected':''}>männlich</option><option value="f"${pr.sex==='f'?' selected':''}>weiblich</option></select></label></div><p>Optional. Mit Alter, Geschlecht und Durchschnittspuls schätzt die App die Kalorien genauer. Das Gewicht kommt aus deinen Körperdaten.</p>`;
+   host.before(p);
+   p.addEventListener('change',e=>{const f=e.target.closest('[data-kp]');if(!f)return;data.settings=data.settings||{};data.settings.profile={...(data.settings.profile||{}),[f.dataset.kp]:f.value};save()})}
+ }
+ const pp=renderProgress;renderProgress=function(){const r=pp.apply(this,arguments);try{progress()}catch(err){console.warn(err)}return r};
+ try{progress()}catch(_){}
+})();
+</script>
+
 </body></html>
