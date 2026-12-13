@@ -6771,4 +6771,35 @@ html[data-lifeos-theme="dark"] .rich-muscle-figure .m{mix-blend-mode:hard-light;
 })();
 </script>
 
+<style id="activity-hm-style">
+/* Dauer bei allen Sportarten in Stunden + Minuten */
+.act-hm{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.act-hm label{display:flex!important;flex-direction:column;gap:4px;margin:0!important;font-size:12px!important;font-weight:700;color:var(--muted)}
+.act-hm input{width:100%;min-height:44px;font-size:16px!important}
+input.act-hm-total{display:none!important}
+</style>
+<script id="activity-hm-script">
+(function(){
+ const content=document.getElementById('sessionDetailContent');if(!content)return;
+ function enhance(){
+  content.querySelectorAll('input[data-activity-field="activityMinutes"]:not(.act-hm-total)').forEach(total=>{
+   total.classList.add('act-hm-total');
+   const wrap=document.createElement('div');wrap.className='act-hm';
+   wrap.innerHTML='<label>Stunden<input type="number" inputmode="numeric" min="0" max="24" step="1" placeholder="0" data-act-h aria-label="Dauer Stunden"></label><label>Minuten<input type="number" inputmode="numeric" min="0" max="59" step="1" placeholder="0" data-act-m aria-label="Dauer Minuten"></label>';
+   total.after(wrap);
+   const hI=wrap.querySelector('[data-act-h]'),mI=wrap.querySelector('[data-act-m]');
+   const fill=()=>{const v=Math.round(Number(total.value)||0);hI.value=v>=60?Math.floor(v/60):'';mI.value=v?v%60:''};fill();
+   const fld=total.closest('label,.field');
+   if(fld){const walker=document.createTreeWalker(fld,NodeFilter.SHOW_TEXT);let tn;while((tn=walker.nextNode())){if(/Dauer\s*\(Minuten\)/.test(tn.textContent)){tn.textContent=tn.textContent.replace(/Dauer\s*\(Minuten\)/,'Dauer');break}}
+    (total.closest('.field')||fld).style.setProperty('grid-column','1 / -1','important');}
+   const push=ev=>{let h=Math.max(0,Math.floor(Number(hI.value)||0)),m=Math.max(0,Math.floor(Number(mI.value)||0));
+    if(ev.type==='change'&&m>59){h+=Math.floor(m/60);m%=60;hI.value=h;mI.value=m}
+    const t=h*60+m;total.value=t?String(t):'';total.dispatchEvent(new Event(ev.type,{bubbles:true}))};
+   [hI,mI].forEach(i=>{i.addEventListener('input',push);i.addEventListener('change',push)});
+  });
+ }
+ new MutationObserver(enhance).observe(content,{childList:true,subtree:true});enhance();
+})();
+</script>
+
 </body></html>
