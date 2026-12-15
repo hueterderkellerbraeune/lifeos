@@ -6903,4 +6903,44 @@ input.act-hm-total{display:none!important}
 })();
 </script>
 
+<style id="dash-weight-style">
+/* Startseite: heutiges Gewicht schnell eintragen */
+.dash-weight{margin:0 0 18px;padding:14px 16px;border:1px solid var(--line);border-radius:18px;background:var(--panel)}
+.dash-weight h3{margin:0 0 2px;font-size:17px}
+.dash-weight p{margin:0 0 10px;font-size:13px;color:var(--muted)}
+.dash-weight form{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
+.dash-weight .dw-in{position:relative}
+.dash-weight input{width:100%;min-height:48px;padding:10px 44px 10px 14px;border-radius:14px;border:1px solid var(--line);background:var(--fc-soft);color:var(--ink);font:inherit;font-size:18px;font-weight:700;box-sizing:border-box}
+.dash-weight .dw-unit{position:absolute;right:14px;top:50%;transform:translateY(-50%);color:var(--muted);font-weight:700;pointer-events:none}
+.dash-weight button{min-height:48px;padding:0 18px;border-radius:14px;border:0;background:var(--green);color:var(--fc-button-text,#fff);font:inherit;font-weight:800;cursor:pointer}
+.dash-weight .dw-done{color:var(--green);font-weight:700}
+</style>
+<script id="dash-weight-script">
+(function(){
+ const today=()=>todayISO();
+ const nf=n=>String(Math.round(n*10)/10).replace('.',',');
+ function render(){
+  const v=document.getElementById('view-dashboard');if(!v)return;
+  const stats=v.querySelector(':scope > .stats');if(!stats)return;
+  let box=v.querySelector('.dash-weight');
+  if(!box){box=document.createElement('section');box.className='dash-weight';stats.after(box);
+   box.addEventListener('submit',e=>{e.preventDefault();const inp=box.querySelector('input');const w=Number(String(inp.value).replace(',','.'));
+    if(!(w>=20&&w<=400)){toast?.('Bitte ein Gewicht zwischen 20 und 400 kg eintragen.');inp.focus();return}
+    data.measurements=data.measurements||[];const t=today();const ex=data.measurements.find(m=>m.date===t&&m.weight!==''&&m.weight!=null);
+    if(ex){const old=ex.weight;ex.weight=w;if(save()===false){ex.weight=old;return}}else{const m={id:uid(),date:t,weight:w,waist:'',notes:''};data.measurements.push(m);if(save()===false){data.measurements=data.measurements.filter(x=>x!==m);return}}
+    document.activeElement?.blur?.();try{renderAll()}catch(_){}render();toast?.('Gewicht gespeichert: '+nf(w)+' kg');});
+  }
+  const ms=(data.measurements||[]).filter(m=>m.weight!==''&&m.weight!=null&&Number.isFinite(Number(m.weight))).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+  const t=today(),todays=ms.filter(m=>m.date===t).at(-1),prev=ms.filter(m=>m.date<t).at(-1);
+  const diff=todays&&prev?Number(todays.weight)-Number(prev.weight):null;
+  const info=todays?`<span class="dw-done">✓ Heute eingetragen: ${nf(Number(todays.weight))} kg</span>${diff!=null&&diff!==0?` · ${diff>0?'+':''}${nf(diff)} kg seit ${fmtDate(prev.date)}`:''}`:(prev?`Zuletzt ${nf(Number(prev.weight))} kg am ${fmtDate(prev.date)}`:'Noch kein Gewicht eingetragen');
+  const focused=box.contains(document.activeElement);
+  if(focused)return;
+  box.innerHTML=`<h3>Gewicht heute</h3><p>${info}</p><form novalidate><div class="dw-in"><input type="text" inputmode="decimal" autocomplete="off" aria-label="Gewicht heute in kg" placeholder="${prev?nf(Number(prev.weight)):'z. B. 75,0'}" value="${todays?nf(Number(todays.weight)):''}"><span class="dw-unit">kg</span></div><button type="submit">${todays?'Ändern':'Speichern'}</button></form>`;
+ }
+ const prev=renderDashboard;renderDashboard=function(){const r=prev.apply(this,arguments);try{render()}catch(err){console.warn(err)}return r};
+ try{render()}catch(_){}
+})();
+</script>
+
 </body></html>
