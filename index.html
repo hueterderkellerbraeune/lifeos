@@ -3123,16 +3123,21 @@ async function resolveConflict(){
    clearPending();recordRemote(row);blocked=false;ready=true;dirty=false;attempt=0;
    say('✓ Lokale Daten und Cloud stimmen überein');return;
   }
-  const useLocal=confirm('LifeOS-Datenkonflikt\n\nOK: LOKALEN Stand dieses Geräts in die Cloud übernehmen (z. B. gelöschte Trainings).\n\nAbbrechen: Weitere Optionen anzeigen.\n\nBeide Stände werden vor Änderungen lokal gesichert.');
+  const cnt=o=>(o?.sessions?.length||0)+' Trainings, '+((o?.measurements||[]).filter(m=>m.weight!==''&&m.weight!=null).length)+' Gewichte';
+  const doMerge=typeof window.lifeosMergeData==='function'&&confirm('LifeOS-Datenkonflikt\n\nDieses Gerät: '+cnt(local)+'\nCloud: '+cnt(row.data)+'\n\nOK: Beide Stände ZUSAMMENFÜHREN (empfohlen – nichts geht verloren).\n\nAbbrechen: Weitere Optionen anzeigen.');
+  if(doMerge){const st=Date.now();pruneBackups(4);localStorage.setItem('lifeos-cloud-local-backup-'+st,snapshot());localStorage.setItem('lifeos-cloud-remote-backup-'+st,JSON.stringify(row.data));
+   localStorage.setItem(localKey,JSON.stringify(window.lifeosMergeData(local,row.data)));data=load();renderAll();}
+  const fewer=(local.sessions?.length||0)+(local.measurements?.length||0)<(row.data?.sessions?.length||0)+(row.data?.measurements?.length||0);
+  const useLocal=doMerge||confirm('LOKALEN Stand dieses Geräts in die Cloud übernehmen?\n\nDieses Gerät: '+cnt(local)+'\nCloud: '+cnt(row.data)+(fewer?'\n\n⚠️ ACHTUNG: Dieses Gerät hat WENIGER Daten als die Cloud. Die fehlenden Einträge würden in der Cloud gelöscht.':'')+'\n\nOK: Lokalen Stand hochladen.\nAbbrechen: Weitere Optionen anzeigen.\n\nBeide Stände werden vorher lokal gesichert.');
   let useCloud=false;
   if(!useLocal){
    useCloud=confirm('Stattdessen CLOUD-Daten auf dieses Gerät laden?\n\nOK: Cloud-Daten übernehmen.\nAbbrechen: Nichts ändern, Konflikt bleibt pausiert.');
    if(!useCloud){say('⚠️ Konflikt bleibt pausiert · keine Daten überschrieben');return}
   }
   const stamp=Date.now();
-  pruneBackups(4);
+  if(!doMerge){pruneBackups(4);
   localStorage.setItem('lifeos-cloud-local-backup-'+stamp,snapshot());
-  localStorage.setItem('lifeos-cloud-remote-backup-'+stamp,JSON.stringify(row.data));
+  localStorage.setItem('lifeos-cloud-remote-backup-'+stamp,JSON.stringify(row.data));}
   if(useCloud){
    applyRemote(row.data);clearPending();recordRemote(row);dirty=false;blocked=false;ready=true;attempt=0;
    say('✓ Cloud übernommen · beide Stände lokal gesichert');return;
@@ -6940,6 +6945,71 @@ input.act-hm-total{display:none!important}
  }
  const prev=renderDashboard;renderDashboard=function(){const r=prev.apply(this,arguments);try{render()}catch(err){console.warn(err)}return r};
  try{render()}catch(_){}
+})();
+</script>
+
+<style id="data-rescue-style">
+.rescue-banner{margin:0 0 18px;padding:14px 16px;border-radius:18px;border:1px solid color-mix(in srgb,#f2a33a 55%,transparent);background:color-mix(in srgb,#f2a33a 14%,var(--panel))}
+.rescue-banner h3{margin:0 0 4px;font-size:17px}
+.rescue-banner p{margin:0 0 10px;font-size:13.5px;color:var(--ink)}
+.rescue-banner .rb-actions{display:grid;grid-template-columns:1fr auto;gap:8px}
+.rescue-banner button,.rescue-list button{min-height:44px;border-radius:12px;border:0;padding:0 14px;font:inherit;font-weight:800;cursor:pointer}
+.rescue-banner .rb-go,.rescue-list .rl-go{background:var(--green);color:var(--fc-button-text,#fff)}
+.rescue-banner .rb-later{background:transparent;color:var(--muted);border:1px solid var(--line)}
+.rescue-list{max-width:720px;margin-bottom:18px}
+.rescue-list .rl-item{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.rescue-list .rl-item:last-child{border-bottom:0}
+.rescue-list small{color:var(--muted)}
+</style>
+<script id="data-rescue-script">
+/* Datenrettung: Gesicherte Stände (aus Cloud-Konflikten) anzeigen und verlustfrei zusammenführen. */
+(function(){
+ const ARR=['sessions','measurements','exercises'];
+ function unionById(a,b){const out=[...(a||[])];const ids=new Set(out.map(x=>x&&x.id));(b||[]).forEach(x=>{if(x&&x.id!=null&&!ids.has(x.id)){out.push(x);ids.add(x.id)}});return out}
+ // base gewinnt bei gleicher ID; extra ergänzt alles, was fehlt.
+ window.lifeosMergeData=function(base,extra){
+  base=base||{};extra=extra||{};const m=JSON.parse(JSON.stringify(base));
+  ARR.forEach(k=>{m[k]=unionById(base[k],extra[k])});
+  if(base.cycle||extra.cycle){m.cycle={...(extra.cycle||{}),...(base.cycle||{})};['periodEntries','dailyLogs'].forEach(k=>{m.cycle[k]=unionById(base.cycle?.[k],extra.cycle?.[k])})}
+  if(extra.settings&&base.settings)m.settings={...extra.settings,...base.settings};else if(extra.settings&&!base.settings)m.settings=extra.settings;
+  m.oneRmManual={...(extra.oneRmManual||{}),...(base.oneRmManual||{})};
+  return m};
+ const parse=s=>{try{return JSON.parse(s)}catch{return null}};
+ const weights=o=>(o?.measurements||[]).filter(x=>x&&x.weight!==''&&x.weight!=null).length;
+ function backups(){const out=[];for(const k of Object.keys(localStorage)){const mm=k.match(/^lifeos-cloud-(local|remote)-backup-(\d+)$/);if(!mm)continue;const d=parse(localStorage.getItem(k));if(!d||!Array.isArray(d.sessions))continue;out.push({key:k,kind:mm[1],stamp:Number(mm[2]),data:d})}return out.sort((a,b)=>b.stamp-a.stamp)}
+ function missing(b){const ids=k=>new Set((data[k]||[]).map(x=>x.id));const s=ids('sessions'),m=ids('measurements');
+  return {sessions:(b.data.sessions||[]).filter(x=>!s.has(x.id)).length,weights:(b.data.measurements||[]).filter(x=>!m.has(x.id)&&x.weight!==''&&x.weight!=null).length,cycle:((b.data.cycle?.periodEntries||[]).length+(b.data.cycle?.dailyLogs||[]).length)}}
+ function restore(b){
+  const merged=window.lifeosMergeData(data,b.data);
+  try{localStorage.setItem('lifeos-v1',JSON.stringify(merged))}catch(e){toast?.('Speichern fehlgeschlagen.');return}
+  data=load();try{renderAll()}catch(_){}
+  window.dispatchEvent(new Event('lifeos-local-change'));
+  try{sessionStorage.setItem('lifeos-rescue-dismiss','1')}catch(_){}
+  toast?.('Daten wiederhergestellt und zusammengeführt.');render();
+ }
+ const when=t=>new Date(t).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+ function render(){
+  const list=backups();
+  // Banner auf der Startseite, wenn ein gesicherter Stand Einträge enthält, die jetzt fehlen
+  const v=document.getElementById('view-dashboard');
+  if(v){let ban=v.querySelector('.rescue-banner');let best=null,bm=null;
+   for(const b of list){const mm=missing(b);if(mm.sessions+mm.weights>0&&(!bm||mm.sessions+mm.weights>bm.sessions+bm.weights)){best=b;bm=mm}}
+   let dismissed=false;try{dismissed=sessionStorage.getItem('lifeos-rescue-dismiss')==='1'}catch(_){}
+   if(best&&!dismissed){if(!ban){ban=document.createElement('section');ban.className='rescue-banner';v.prepend(ban)}
+    ban.innerHTML=`<h3>Ältere Daten gefunden</h3><p>Auf diesem Gerät ist ein gesicherter Stand vom ${when(best.stamp)} mit <b>${bm.sessions} Trainings</b> und <b>${bm.weights} Gewichtseinträgen</b>, die gerade fehlen. Beim Wiederherstellen wird nichts gelöscht – die Daten werden ergänzt.</p><div class="rb-actions"><button type="button" class="rb-go">Wiederherstellen</button><button type="button" class="rb-later">Später</button></div>`;
+    ban.querySelector('.rb-go').onclick=()=>restore(best);
+    ban.querySelector('.rb-later').onclick=()=>{try{sessionStorage.setItem('lifeos-rescue-dismiss','1')}catch(_){}ban.remove()};
+   }else ban?.remove()}
+  // Liste in Einstellungen & Daten
+  const s=document.getElementById('view-settings');
+  if(s){let p=s.querySelector('.rescue-list');if(!p){p=document.createElement('div');p.className='panel rescue-list';const anchor=s.querySelector(':scope > .notice');(anchor||s.firstElementChild).after(p)}
+   p.innerHTML=`<div class="panel-head"><h3>Gesicherte Stände auf diesem Gerät</h3></div>`+(list.length?list.map((b,i)=>`<div class="rl-item"><div><b>${when(b.stamp)}</b> · ${b.kind==='remote'?'Cloud-Stand':'Gerät-Stand'}<br><small>${b.data.sessions.length} ${b.data.sessions.length===1?'Training':'Trainings'} · ${weights(b.data)} ${weights(b.data)===1?'Gewicht':'Gewichte'}</small></div><button type="button" class="rl-go" data-rl="${i}">Zusammenführen</button></div>`).join(''):'<p class="sub">Keine gesicherten Stände vorhanden. Sie entstehen automatisch, wenn ein Cloud-Konflikt geklärt wird.</p>');
+   p.querySelectorAll('[data-rl]').forEach(btn=>btn.onclick=()=>{const b=list[Number(btn.dataset.rl)];if(confirm('Diesen Stand mit deinen aktuellen Daten zusammenführen?\n\nFehlende Trainings, Gewichte und Zyklusdaten werden ergänzt. Es wird nichts gelöscht.'))restore(b)});
+  }
+ }
+ window.lifeosRescueRender=render;
+ const prev=renderAll;renderAll=function(){const r=prev.apply(this,arguments);try{render()}catch(e){console.warn(e)}return r};
+ try{render()}catch(e){console.warn(e)}
 })();
 </script>
 
