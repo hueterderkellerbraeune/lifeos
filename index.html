@@ -3049,6 +3049,7 @@ async function connect(force=false){
  const stored=readState();if(changedAccount||!stored){rowId=version=baseData=cleanSnapshot=null}else{rowId=stored.rowId;version=stored.version;baseData=stored.baseData;cleanSnapshot=stored.cleanSnapshot}
  loading=true;say('☁️ Cloud-Daten werden geprüft …');
  try{
+  if(document.readyState==='loading')await new Promise(r=>document.addEventListener('DOMContentLoaded',r,{once:true}));
   const row=await fetchRow();if(gen!==epoch)return;
   const local=parse(snapshot());
   // Lokale Änderung nur dann annehmen, wenn sie seit dem letzten sauberen Stand entstand.
@@ -3057,6 +3058,12 @@ async function connect(force=false){
   const legacyKnown=cleanSnapshot===null&&legacyBase!==null&&equal(legacyBase,row?.data??null);
   const cloudChanged=baseData!==null&&!equal(baseData,row?.data??null);
   const cloudVersionChanged=version!==null&&row?.version!==version;
+  if(row&&!stored&&hasEntries(local)&&!equal(local,row.data)&&typeof window.lifeosMergeData==='function'){
+   // Neues/geleertes Gerät: nichts überschreiben, sondern Gerät und Cloud verlustfrei zusammenführen.
+   const st=Date.now();pruneBackups(4);localStorage.setItem('lifeos-cloud-local-backup-'+st,snapshot());localStorage.setItem('lifeos-cloud-remote-backup-'+st,JSON.stringify(row.data));
+   localStorage.setItem(localKey,JSON.stringify(window.lifeosMergeData(local,row.data)));data=load();renderAll();
+   recordRemote(row);markPending();ready=true;dirty=true;attempt=0;say('☁️ Gerät und Cloud zusammengeführt …');return;
+  }
   if(row){
    if(pending()&&(cloudChanged||cloudVersionChanged||(!stored&&!legacyKnown&&hasEntries(local)&&!equal(local,row.data)))){pauseConflict('Ausstehende lokale Daten und unbekannte/neue Cloud-Version');return}
    if(pending()&&stored&&cleanSnapshot===snapshot()&&!cloudChanged&&!cloudVersionChanged){clearPending()}
@@ -3087,6 +3094,15 @@ async function push(){
  sending=true;dirty=false;markPending();say('☁️ Änderungen werden gespeichert …');
  try{
   const value=JSON.parse(payload);
+  if(rowId!==null&&baseData){
+   // Bremse: nie still einen deutlich kleineren Stand hochladen.
+   const c=o=>({s:(o?.sessions||[]).length,w:(o?.measurements||[]).length});const was=c(baseData),now=c(value);const lost=(was.s-now.s)+(was.w-now.w);
+   if(lost>=3&&lost>=(was.s+was.w)*0.25){
+    sending=false;
+    if(!confirm('Achtung: Beim Hochladen würden in der Cloud '+Math.max(0,was.s-now.s)+' Trainings und '+Math.max(0,was.w-now.w)+' Gewichtseinträge fehlen.\n\nOK: Trotzdem hochladen (z. B. weil du sie absichtlich gelöscht hast).\nAbbrechen: Nichts hochladen und Konflikt prüfen.')){pauseConflict('Upload hätte viele Einträge entfernt');return}
+    sending=true;
+   }
+  }
   if(rowId!==null){
    // Supabase prüft und aktualisiert Version atomar. NULL bedeutet Konflikt.
    const {data:newVersion,error}=await withTimeout(client.rpc('lifeos_save_if_version',{p_expected_version:version,p_data:value}),15000,'Geschütztes Cloud-Speichern');
@@ -7010,6 +7026,44 @@ input.act-hm-total{display:none!important}
  window.lifeosRescueRender=render;
  const prev=renderAll;renderAll=function(){const r=prev.apply(this,arguments);try{render()}catch(e){console.warn(e)}return r};
  try{render()}catch(e){console.warn(e)}
+})();
+</script>
+
+<script id="data-protect-script">
+/* Datenschutz gegen Verlust: dauerhafter Speicher + Cloud-Verlauf (Supabase-Tabelle lifeos_data_history). */
+(function(){
+ try{navigator.storage?.persisted?.().then(p=>{if(!p)navigator.storage.persist?.()})}catch(_){}
+ const when=t=>new Date(t).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+ const REASON={shrink:'vor dem Verkleinern',periodic:'automatisch',delete:'vor dem Löschen',initial:'Ausgangsstand'};
+ async function loadHistory(panel){
+  const c=window.lifeosSupabaseClient;const body=panel.querySelector('.ch-body');
+  if(!c){body.innerHTML='<p class="sub">Cloud nicht erreichbar.</p>';return}
+  body.innerHTML='<p class="sub">Wird geladen …</p>';
+  try{
+   const {data:rows,error}=await c.from('lifeos_data_history').select('id,version,saved_at,sessions_count,weights_count,reason').order('saved_at',{ascending:false}).limit(30);
+   if(error)throw error;
+   if(!rows?.length){body.innerHTML='<p class="sub">Noch keine Versionen gespeichert. Sie entstehen automatisch beim Synchronisieren.</p>';return}
+   body.innerHTML=rows.map(r=>`<div class="rl-item"><div><b>${when(r.saved_at)}</b> · ${REASON[r.reason]||''}<br><small>${r.sessions_count} Trainings · ${r.weights_count} ${r.weights_count===1?'Eintrag':'Einträge'} Körperdaten</small></div><button type="button" class="rl-go" data-ch="${r.id}">Zusammenführen</button></div>`).join('');
+  }catch(e){body.innerHTML='<p class="sub">Verlauf konnte nicht geladen werden ('+esc(e.message||String(e))+'). Bist du angemeldet?</p>'}
+ }
+ async function restore(id){
+  const c=window.lifeosSupabaseClient;if(!c)return;
+  if(!confirm('Diese Cloud-Version mit deinen aktuellen Daten zusammenführen?\n\nFehlende Trainings, Gewichte und Zyklusdaten werden ergänzt. Es wird nichts gelöscht.'))return;
+  const {data:row,error}=await c.from('lifeos_data_history').select('data').eq('id',id).single();
+  if(error||!row?.data){toast?.('Version konnte nicht geladen werden.');return}
+  const merged=window.lifeosMergeData(data,row.data);
+  try{localStorage.setItem('lifeos-v1',JSON.stringify(merged))}catch(e){toast?.('Speichern fehlgeschlagen.');return}
+  data=load();
+  try{renderAll()}catch(_){}window.dispatchEvent(new Event('lifeos-local-change'));toast?.('Cloud-Version zusammengeführt.');
+ }
+ function ensure(){
+  const s=document.getElementById('view-settings');if(!s||s.querySelector('.cloud-history'))return;
+  const p=document.createElement('div');p.className='panel rescue-list cloud-history';
+  p.innerHTML='<div class="panel-head"><h3>Cloud-Verlauf</h3><button type="button" class="btn secondary" data-ch-load>Anzeigen</button></div><p class="sub">Die Cloud speichert automatisch frühere Stände (alle 15 Minuten beim Synchronisieren und immer, bevor Einträge wegfallen). Einzelne Versionen kannst du verlustfrei zurückholen.</p><div class="ch-body"></div>';
+  (s.querySelector('.rescue-list')||s.querySelector(':scope > .notice')||s.firstElementChild).after(p);
+  p.addEventListener('click',e=>{if(e.target.closest('[data-ch-load]'))loadHistory(p);const b=e.target.closest('[data-ch]');if(b)restore(Number(b.dataset.ch))});
+ }
+ ensure();const prev=renderAll;renderAll=function(){const r=prev.apply(this,arguments);try{ensure()}catch(_){}return r};
 })();
 </script>
 
