@@ -7114,17 +7114,37 @@ input.act-hm-total{display:none!important}
 .sc-card .sc-facts small{display:block;color:var(--muted);font-size:11.5px}
 .sc-card .sc-facts b{font-size:13.5px}
 .sc-card .sc-note{margin:8px 0 0;font-size:11.5px;color:var(--muted)}
+.sc-card .sc-status.almost{color:#c9a227}
+.sc-card .sc-line.c1{stroke:#5b8def}.sc-card .sc-line.c2{stroke:#e08a2c}.sc-card .sc-line.c3{stroke:#b06fd8}
+.sc-card .sc-regions{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
+.sc-card .sc-regions li{display:grid;grid-template-columns:12px 1fr auto;column-gap:8px;align-items:center;padding:8px 10px;border-radius:12px;background:var(--fc-soft)}
+.sc-card .sc-regions i{width:10px;height:10px;border-radius:50%;background:var(--muted);opacity:.5}
+.sc-card .sc-regions li.c0 i{background:var(--green);opacity:1}.sc-card .sc-regions li.c1 i{background:#5b8def;opacity:1}.sc-card .sc-regions li.c2 i{background:#e08a2c;opacity:1}.sc-card .sc-regions li.c3 i{background:#b06fd8;opacity:1}
+.sc-card .sc-regions b{font-size:13.5px}
+.sc-card .sc-st{font-size:12px;font-weight:700;text-align:right}
+.sc-card .sc-st.rec{color:#e08a2c}.sc-card .sc-st.almost{color:#c9a227}.sc-card .sc-st.top{color:var(--green)}.sc-card .sc-st.fade{color:var(--muted)}
+.sc-card .sc-regions small{grid-column:2 / -1;color:var(--muted);font-size:11.5px;margin-top:2px}
+.sc-card .sc-free{margin:8px 0 0;font-size:12.5px;color:var(--ink)}
 .sc-card .sc-state{margin:10px 0 0;padding:0 0 0 18px;font-size:12.5px;color:var(--ink);display:grid;gap:3px}
 .sc-card .sc-state b{font-weight:800}
 </style>
 <script id="supercomp-script">
 /* Vereinfachtes Superkompensationsmodell: Ermüdung (sofort, exponentiell abklingend) + Anpassung (verzögerter Anstieg).
-   Zeitpunkte richten sich nach Trainingsart, Ziel und Belastung. Es ist ein Modell zur Orientierung, keine Messung. */
+   Spezifisch je Körperbereich (über die Muskelzuordnung der Übungen) und für Ausdauer getrennt.
+   Zeitpunkte richten sich nach Trainingsart, Ziel, Belastung und Trainingszustand. Modell zur Orientierung, keine Messung. */
 (function(){
  const H=3600000,num=v=>{const n=Number(String(v??'').replace(',','.'));return Number.isFinite(n)&&n>0?n:0};
  const PRESET={kraft:{R:40,P:72,label:'Maximalkraft'},hypertrophie:{R:30,P:56,label:'Muskelaufbau'},ausdauerK:{R:20,P:40,label:'Kraftausdauer'},ausdauer:{R:16,P:36,label:'Ausdauer'},mobil:{R:5,P:16,label:'Mobilität'}};
- const isAct=id=>{const e=(data.exercises||[]).find(x=>x.id===id);return !!e&&e.category!=='Krafttraining'};
- function goalOf(s){const g=s.trainingGoal||data.settings?.trainingGoal||'hypertrophie';return g}
+ // Körperbereiche: Muskel → Bereich; ref = Sätze für eine „volle“ Belastung, rs = Erholungs-Faktor (kleine Muskeln etwas schneller)
+ const REGION={beine:{label:'Beine & Po',ref:10,rs:1.05},ruecken:{label:'Rücken',ref:10,rs:1},brust:{label:'Brust',ref:8,rs:0.95},schultern:{label:'Schultern',ref:8,rs:0.9},arme:{label:'Arme',ref:8,rs:0.85},rumpf:{label:'Rumpf',ref:8,rs:0.8},ausdauer:{label:'Ausdauer (Herz-Kreislauf)'},mobil:{label:'Mobilität'},kraft:{label:'Krafttraining'}};
+ const M2R={quadriceps:'beine',hamstrings:'beine',glutes:'beine',calves:'beine',adductors:'beine',abductors:'beine',hipFlexors:'beine',tibialis:'beine',tibialisPost:'beine',
+  lats:'ruecken',upperBack:'ruecken',lowerBack:'ruecken',traps:'ruecken',neck:'ruecken',chest:'brust',
+  shoulders:'schultern',frontDelts:'schultern',sideDelts:'schultern',rearDelts:'schultern',rotatorCuff:'schultern',
+  biceps:'arme',triceps:'arme',forearms:'arme',abs:'rumpf',obliques:'rumpf'};
+ const STR=['beine','ruecken','brust','schultern','arme','rumpf'];
+ const exOf=id=>(data.exercises||[]).find(x=>x.id===id);
+ const isAct=id=>{const e=exOf(id);return !!e&&e.category!=='Krafttraining'};
+ function goalOf(s){return s.trainingGoal||data.settings?.trainingGoal||'hypertrophie'}
  function endTime(s){const t=/^\d\d:\d\d$/.test(s.time||'')?s.time:'18:00';const d=new Date(s.date+'T'+t+':00');return d.getTime()+num(s.duration)*60000}
  // Trainingszustand: Erfahrung (Profil oder automatisch aus den letzten 8 Wochen), akute Belastung, Befinden
  const LEVEL={einsteiger:{t:1.2,a:1.2,label:'Einsteiger'},mittel:{t:1,a:1,label:'Fortgeschritten'},gut:{t:0.85,a:0.8,label:'Gut trainiert'}};
@@ -7144,79 +7164,126 @@ input.act-hm-total{display:none!important}
   const enough=in28>=5;const load=!enough?1:acwr>1.5?1.2:acwr>1.25?1.1:1;
   return {lv:LEVEL[lvKey],lvKey,auto:!LEVEL[pref],perWeek,acwr,load,loadLabel:enough&&acwr>1.25?'hohe Belastung in den letzten 7 Tagen → längere Erholung':'Belastung im normalen Bereich',well,wellLabel};
  }
- function params(s){
-  try{lifeosEnsureEntries(s)}catch(_){}
-  const ids=s.exerciseIds||[],keys=s.exerciseEntryIds||ids;let sets=0,actMin=0,hr=0;
-  ids.forEach((id,i)=>{const d=s.exerciseDetails?.[keys[i]]||{};if(isAct(id)){actMin+=num(d.activityMinutes)||num(d.durationSeconds)/60;hr=Math.max(hr,num(d.heartRateBpm))}else{const rec=(d.setRecords||[]);sets+=rec.filter(r=>r.done||num(r.reps)).length||num(d.targetSets)||0}});
-  const strength=sets>0||((s.type==='Krafttraining'||s.type==='Ganzkörpertraining')&&!actMin);
-  let p,L;
-  if(s.type==='Mobilität'&&!sets){p=PRESET.mobil;L=Math.min(1.2,Math.max(.4,(num(s.duration)||20)/30))}
-  else if(strength){const g=goalOf(s);p=g==='kraft'?PRESET.kraft:g==='ausdauer'?PRESET.ausdauerK:PRESET.hypertrophie;L=Math.min(1.5,Math.max(.5,(sets||Math.round((num(s.duration)||45)/4))/16))}
-  else{p=PRESET.ausdauer;const min=actMin||num(s.duration)||30;L=Math.min(1.6,Math.max(.4,min/45*(hr>=160?1.35:hr>=145?1.15:1)))}
-  const z=state(s),tf=z.lv.t*z.load*z.well;
-  const f=(0.85+0.15*L)*tf,R=p.R*f,P=p.P*(0.85+0.15*L)*(1+(tf-1)*0.7),A=0.35*Math.min(1.3,L)*z.lv.a,D=Math.min(1.4,L)*(z.lvKey==='einsteiger'?1.1:1);
-  // Ermüdungs-Zeitkonstante so wählen, dass die Kurve bei R wieder das Ausgangsniveau erreicht
-  const g=t=>{const x=t/P;return Math.pow(x,6)*Math.exp(6*(1-x))};
-  const tau=-R/Math.log(Math.max(1e-6,A*g(R)/D));
+ const g6=P=>t=>{const x=t/P;return Math.pow(x,6)*Math.exp(6*(1-x))};
+ function core(p,L,z,rs=1){
+  const tf=z.lv.t*z.load*z.well;
+  const f=(0.85+0.15*L)*tf*rs,R=p.R*f,P=p.P*(0.85+0.15*L)*(1+(tf-1)*0.7)*rs,A=0.35*Math.min(1.3,L)*z.lv.a,D=Math.min(1.4,L)*(z.lvKey==='einsteiger'?1.1:1);
+  const g=g6(P);const tau=-R/Math.log(Math.max(1e-6,A*g(R)/D));// Kurve erreicht bei R wieder das Ausgangsniveau
   return {R,P,A,D,tau,g,label:p.label,L,state:z};
  }
+ function strengthPreset(s){const g=goalOf(s);return g==='kraft'?PRESET.kraft:g==='ausdauer'?PRESET.ausdauerK:PRESET.hypertrophie}
+ // Belastung je Bereich für ein Training
+ function loads(s){
+  try{lifeosEnsureEntries(s)}catch(_){}
+  const ids=s.exerciseIds||[],keys=s.exerciseEntryIds||ids;const reg={};let actMin=0,hr=0,mobMin=0,sets=0;
+  ids.forEach((id,i)=>{const d=s.exerciseDetails?.[keys[i]]||{},ex=exOf(id);if(!ex)return;
+   if(isAct(id)){const m=num(d.activityMinutes)||num(d.durationSeconds)/60;if(ex.category==='Mobilität'||d.phase==='warmup'&&ex.category!=='Ausdauer')mobMin+=m||5;else{actMin+=m;hr=Math.max(hr,num(d.heartRateBpm))}return}
+   const n=(d.setRecords||[]).filter(r=>r.done||num(r.reps)).length||num(d.targetSets)||0;if(!n)return;sets+=n;
+   let mm=[[],[]];try{mm=lifeosExerciseMuscles(ex)||mm}catch(_){}
+   const w={};(mm[0]||[]).forEach(m=>{const r=M2R[m];if(r)w[r]=1});(mm[1]||[]).forEach(m=>{const r=M2R[m];if(r&&!w[r])w[r]=0.5});
+   if(!Object.keys(w).length)w.kraft=1;
+   Object.entries(w).forEach(([r,f])=>reg[r]=(reg[r]||0)+n*f)});
+  const out={};
+  Object.entries(reg).forEach(([r,v])=>out[r]=Math.min(1.5,Math.max(.4,v/(REGION[r].ref||10))));
+  if(actMin){out.ausdauer=Math.min(1.6,Math.max(.4,actMin/45*(hr>=160?1.35:hr>=145?1.15:1)))}
+  if(!Object.keys(out).length){// keine Übungsdaten: aus Trainingsart schätzen
+   const dur=num(s.duration);
+   if(s.type==='Mobilität')out.mobil=Math.min(1.2,Math.max(.4,(dur||mobMin||20)/30));
+   else if(s.type==='Ganzkörpertraining'){const L=Math.min(1.2,Math.max(.4,(dur||45)/60));STR.forEach(r=>out[r]=L)}
+   else if(s.type==='Krafttraining')out.kraft=Math.min(1.5,Math.max(.5,Math.round((dur||45)/4)/16));
+   else out.ausdauer=Math.min(1.6,Math.max(.4,(dur||30)/45));
+  }
+  return out;
+ }
+ // Kurvenparameter je Bereich
+ function regions(s){
+  const z=state(s),ld=loads(s);
+  return Object.entries(ld).map(([key,L])=>{
+   const p=key==='ausdauer'?PRESET.ausdauer:key==='mobil'?PRESET.mobil:strengthPreset(s);
+   return {key,...core(p,L,z,REGION[key].rs||1),label:REGION[key].label,goal:p.label};
+  }).sort((a,b)=>b.L-a.L);
+ }
+ // Gesamtparameter (Hauptbereich) – kompatibel zur bisherigen Schnittstelle
+ function params(s){const rs=regions(s);return rs[0]||core(PRESET.hypertrophie,1,state(s))}
  function value(pr,tH){if(tH<0)return 0;return -pr.D*Math.exp(-tH/pr.tau)+pr.A*pr.g(tH)}
  function windowOf(pr){let a=null,b=null;for(let t=pr.R;t<pr.P*3;t+=0.5){const v=value(pr,t);if(v>=0.8*pr.A){if(a==null)a=t;b=t}else if(a!=null)break}return [a??pr.P*0.8,b??pr.P*1.25]}
- window.lifeosSupercomp={params,value,windowOf,endTime};
+ // mehrere Trainings auf einen Bereich: Kurven addieren, Zeitpunkte nach dem letzten Training bestimmen
+ function analyze(items){
+  const last=items.at(-1),t1=last.end+Math.max(last.pr.P*3,96)*H;
+  const total=ms=>items.reduce((a,it)=>a+value(it.pr,(ms-it.end)/H),0);
+  let rec=null,wa=null,wb=null,peak=-1e9;
+  for(let ms=last.end;ms<=t1;ms+=0.5*H){const v=total(ms);if(rec==null&&v>=0)rec=ms;if(v>peak)peak=v}
+  for(let ms=last.end;ms<=t1;ms+=0.5*H){const v=total(ms);if(rec&&ms>=rec&&v>=0.8*peak&&peak>0){if(wa==null)wa=ms;wb=ms}else if(wa!=null)break}
+  rec=rec??last.end+last.pr.R*H;wa=wa??last.end+last.pr.P*0.8*H;wb=wb??last.end+last.pr.P*1.25*H;
+  return {total,rec,wa,wb,last};
+ }
+ window.lifeosSupercomp={params,regions,loads,value,windowOf,endTime,analyze};
  const fmtWhen=ms=>{const d=new Date(ms);return d.toLocaleDateString('de-DE',{weekday:'short'})+' '+d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})};
  const fmtDur=h=>h<1?'unter 1 Std.':h<36?Math.round(h)+' Std.':Math.round(h/24*10)/10+' Tage';
  function stateLine(z){if(!z)return '';const fw=n=>String(Math.round(n*10)/10).replace('.',',');
   return `<ul class="sc-state"><li><b>Trainingszustand:</b> ${z.lv.label}${z.auto?` (automatisch · Ø ${fw(z.perWeek)} Trainings/Woche)`:' (aus deinem Profil)'}</li><li>${z.loadLabel}</li>${z.wellLabel?`<li>${z.wellLabel}</li>`:'<li>Kein Befinden-Eintrag – trag unter „Zyklus & Befinden“ Schlaf/Energie ein, dann wird es genauer.</li>'}</ul>`}
- function chart(pts,range,win,nowH,opts={}){
+ // series: [{pts:[[t,v]],cls}] – t in Stunden
+ function chart(series,range,win,nowH,opts={}){
   const W=340,Hh=opts.h||150,L=8,R=8,T=14,B=22,iw=W-L-R,ih=Hh-T-B;
-  const vals=pts.map(p=>p[1]);const lo=Math.min(-0.2,...vals),hi=Math.max(0.2,...vals)*1.15;
+  const vals=series.flatMap(s=>s.pts.map(p=>p[1]));const lo=Math.min(-0.2,...vals),hi=Math.max(0.2,...vals)*1.15;
   const x=t=>L+(t-range[0])/(range[1]-range[0])*iw,y=v=>T+ih-(v-lo)/(hi-lo)*ih;
-  const d=pts.map((p,i)=>(i?'L':'M')+x(p[0]).toFixed(1)+' '+y(p[1]).toFixed(1)).join(' ');
-  let xl='';const days=Math.ceil((range[1]-range[0])/24);const step=days>5?2:1;for(let k=0;k<=days;k+=step){const t=range[0]+k*24;if(t>range[1])break;xl+=`<text class="sc-axis" x="${x(t)}" y="${Hh-6}" text-anchor="${k===0?'start':'middle'}">${k===0?(opts.startLabel||'Training'):'+'+k+' T'}</text>`}
-  const wr=win?`<rect class="sc-win" x="${x(win[0])}" y="${T}" width="${Math.max(2,x(win[1])-x(win[0]))}" height="${ih}" rx="6"/>`:'';
-  const nm=nowH!=null&&nowH>=range[0]&&nowH<=range[1]?`<line class="sc-now" x1="${x(nowH)}" x2="${x(nowH)}" y1="${T}" y2="${T+ih}"/><circle class="sc-dot" cx="${x(nowH)}" cy="${y(opts.nowVal??0)}" r="4"/><text class="sc-axis" x="${Math.min(W-14,x(nowH)+4)}" y="${T+9}" style="fill:var(--ink);font-weight:700">jetzt</text>`:'';
-  return `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Superkompensationskurve">${wr}<line class="sc-base" x1="${L}" x2="${W-R}" y1="${y(0)}" y2="${y(0)}"/><text class="sc-axis" x="${W-R}" y="${y(0)+12}" text-anchor="end">Ausgangsniveau</text><path class="sc-line" d="${d}"/>${nm}${xl}</svg>`;
+  const paths=series.map(s=>`<path class="sc-line ${s.cls||''}" d="${s.pts.map((p,i)=>(i?'L':'M')+x(p[0]).toFixed(1)+' '+y(p[1]).toFixed(1)).join(' ')}"/>`).join('');
+  let xl='';const step=(range[1]-range[0])/24>5?48:24;
+  for(let t=Math.ceil(range[0]/step)*step;t<=range[1];t+=step){const k=t/24;const lab=k===0?(opts.zeroLabel??'Training'):(k>0?'+':'−')+Math.abs(k)+' T';if(lab)xl+=`<text class="sc-axis" x="${x(t)}" y="${Hh-6}" text-anchor="${t===range[0]?'start':'middle'}">${lab}</text>`}
+  const wr=win?`<rect class="sc-win ${opts.winCls||''}" x="${x(win[0])}" y="${T}" width="${Math.max(2,x(win[1])-x(win[0]))}" height="${ih}" rx="6"/>`:'';
+  const nm=nowH!=null&&nowH>=range[0]&&nowH<=range[1]?`<line class="sc-now" x1="${x(nowH)}" x2="${x(nowH)}" y1="${T}" y2="${T+ih}"/>${opts.nowVal!=null?`<circle class="sc-dot" cx="${x(nowH)}" cy="${y(opts.nowVal)}" r="4"/>`:''}<text class="sc-axis" x="${Math.min(W-14,x(nowH)+4)}" y="${T+9}" style="fill:var(--ink);font-weight:700">jetzt</text>`:'';
+  return `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Superkompensationskurve">${wr}<line class="sc-base" x1="${L}" x2="${W-R}" y1="${y(0)}" y2="${y(0)}"/><text class="sc-axis" x="${W-R}" y="${y(0)+12}" text-anchor="end">Ausgangsniveau</text>${paths}${nm}${xl}</svg>`;
  }
- function statusFor(curve,nowH,win,recH){
-  const v=curve(nowH);
-  if(nowH<recH&&v<0)return {cls:'rec',text:'Erholungsphase · noch ca. '+fmtDur(recH-nowH)+' bis zum Ausgangsniveau'};
-  if(nowH<win[0])return {cls:'rec',text:'Fast erholt · bestes Fenster beginnt in ca. '+fmtDur(win[0]-nowH)};
-  if(nowH<=win[1])return {cls:'top',text:'Superkompensation · jetzt ist ein guter Zeitpunkt für das nächste Training'};
-  return {cls:'fade',text:'Effekt klingt ab · am besten bald wieder trainieren'};
+ function statusAt(nowH,recH,win,v){
+  if(nowH<0)return {cls:'rec',short:'startet nach dem Training',text:'Startet nach dem Training'};
+  if(nowH<recH&&v<0)return {cls:'rec',short:'Erholung · noch ca. '+fmtDur(recH-nowH),text:'Erholungsphase · noch ca. '+fmtDur(recH-nowH)+' bis zum Ausgangsniveau'};
+  if(nowH<win[0])return {cls:'almost',short:'fast erholt · Fenster in ca. '+fmtDur(win[0]-nowH),text:'Fast erholt · bestes Fenster beginnt in ca. '+fmtDur(win[0]-nowH)};
+  if(nowH<=win[1])return {cls:'top',short:'Superkompensation · jetzt ideal',text:'Superkompensation · jetzt ist ein guter Zeitpunkt für das nächste Training'};
+  return {cls:'fade',short:'bereit · Effekt klingt ab',text:'Effekt klingt ab · am besten bald wieder trainieren'};
  }
+ const legend=list=>`<ul class="sc-regions">${list.map(r=>`<li class="${r.cls}"><i></i><b>${esc(r.label)}</b><span class="sc-st ${r.st.cls}">${r.st.short}</span><small>${r.sub}</small></li>`).join('')}</ul>`;
  // Karte in der Übersicht eines abgeschlossenen Trainings
  const ov=document.getElementById('sessionDetailOverlay'),content=document.getElementById('sessionDetailContent');
  function sessionCard(){
   if(!ov?.classList.contains('open'))return;const s=data.sessions.find(x=>x.id===ov.dataset.activeSessionId);if(!s||s.status!=='completed')return;
   const stats=content.querySelector('.ls-stats');if(!stats||content.querySelector('.sc-card'))return;
-  const pr=params(s),win=windowOf(pr),end=endTime(s),range=[0,Math.max(pr.P*2.2,72)];
-  const pts=[];for(let t=0;t<=range[1];t+=range[1]/120)pts.push([t,value(pr,t)]);
-  const nowH=(Date.now()-end)/H;
-  const st=statusFor(t=>value(pr,t),nowH,win,pr.R);
+  const rs=regions(s);if(!rs.length)return;
+  const end=endTime(s),nowH=(Date.now()-end)/H,main=rs[0];
+  const range=[0,Math.max(...rs.map(r=>r.P))*2.2];const step=range[1]/120;
+  const shown=rs.slice(0,4).map((r,i)=>({...r,cls:'c'+i,win:windowOf(r)}));
+  const series=shown.map(r=>{const pts=[];for(let t=0;t<=range[1];t+=step)pts.push([t,value(r,t)]);return {pts,cls:r.cls}});
+  const st=statusAt(nowH,main.R,shown[0].win,value(main,Math.max(0,nowH)));
+  const rows=rs.map((r,i)=>{const w=windowOf(r);return {label:r.label,cls:i<4?'c'+i:'',st:statusAt(nowH,r.R,w,value(r,Math.max(0,nowH))),sub:`erholt ${fmtWhen(end+r.R*H)} · bestes Fenster ${fmtWhen(end+w[0]*H)} – ${fmtWhen(end+w[1]*H)}`}});
   const c=document.createElement('section');c.className='sc-card';
-  c.innerHTML=`<h4>Superkompensation</h4><p class="sc-status ${st.cls}">${nowH>=0?st.text:'Startet nach dem Training'}</p>${chart(pts,range,win,nowH>=0?nowH:null,{nowVal:value(pr,Math.max(0,nowH))})}<div class="sc-facts"><div><small>Wieder erholt</small><b>${fmtWhen(end+pr.R*H)}</b></div><div><small>Bestes Fenster (${pr.label})</small><b>${fmtWhen(end+win[0]*H)} – ${fmtWhen(end+win[1]*H)}</b></div></div>${stateLine(pr.state)}<p class="sc-note">Modell zur Orientierung nach Trainingsart, Ziel, Belastung und Trainingszustand. Schlaf, Ernährung und Stress verschieben die Kurve – hör auch auf deinen Körper.</p>`;
+  c.innerHTML=`<h4>Superkompensation je Bereich</h4><p class="sc-status ${st.cls}">${main.label}: ${st.text}</p>${chart(series,range,shown[0].win,nowH>=0?nowH:null,{nowVal:value(main,Math.max(0,nowH)),winCls:'c0'})}${legend(rows)}${stateLine(main.state)}<p class="sc-note">Jeder Bereich hat eine eigene Kurve – berechnet aus den Sätzen deiner Übungen (Hauptmuskeln voll, unterstützende Muskeln halb) bzw. Dauer und Puls bei Ausdauer. Ziel „${main.goal}“. Modell zur Orientierung – hör auch auf deinen Körper.</p>`;
   stats.after(c);
  }
  if(content){const prev=showSessionDetails;showSessionDetails=function(){const r=prev.apply(this,arguments);try{sessionCard()}catch(e){console.warn(e)}return r};
   new MutationObserver(()=>{if(content.querySelector('.ls-stats')&&!content.querySelector('.sc-card'))try{sessionCard()}catch(_){}}).observe(content,{childList:true,subtree:true});}
- // Startseite: aktueller Stand aus den letzten Trainings (Kurven überlagert)
+ // Startseite: Stand je Bereich aus den Trainings der letzten 10 Tage
+ const ORDER={top:0,fade:1,almost:2,rec:3};
  function dashCard(){
   const v=document.getElementById('view-dashboard');if(!v)return;
   const now=Date.now();const recent=(data.sessions||[]).filter(s=>s.status==='completed').map(s=>({s,end:endTime(s)})).filter(x=>x.end<=now&&now-x.end<10*24*H).sort((a,b)=>a.end-b.end);
   let card=v.querySelector('.sc-card.sc-dash');
   if(!recent.length){card?.remove();return}
-  const items=recent.map(x=>({end:x.end,pr:params(x.s)}));const last=items.at(-1);
-  const t0=last.end-12*H,t1=last.end+Math.max(last.pr.P*2,96)*H;
-  const total=ms=>items.reduce((a,it)=>a+value(it.pr,(ms-it.end)/H),0);
-  const pts=[];for(let ms=t0;ms<=t1;ms+=(t1-t0)/140)pts.push([(ms-last.end)/H,total(ms)]);
-  // Zeitpunkte aus der Gesamtkurve
-  let rec=null,wa=null,wb=null,peak=-1e9;for(let ms=last.end;ms<=t1;ms+=0.5*H){const val=total(ms);if(rec==null&&val>=0)rec=ms;if(val>peak)peak=val}
-  for(let ms=last.end;ms<=t1;ms+=0.5*H){const val=total(ms);if(rec&&ms>=rec&&val>=0.8*peak&&peak>0){if(wa==null)wa=ms;wb=ms}else if(wa!=null)break}
-  rec=rec??last.end+last.pr.R*H;wa=wa??last.end+last.pr.P*0.8*H;wb=wb??last.end+last.pr.P*1.25*H;
-  const nowH=(now-last.end)/H,toH=ms=>(ms-last.end)/H;
-  const st=statusFor(t=>total(last.end+t*H),nowH,[toH(wa),toH(wb)],toH(rec));
+  const by={};let lastState=null;
+  recent.forEach(x=>{const rs=regions(x.s);rs.forEach(r=>{if(r.key==='mobil')return;(by[r.key]=by[r.key]||[]).push({end:x.end,pr:r});lastState=r.state})});
+  const keys=Object.keys(by);if(!keys.length){card?.remove();return}
+  const res=keys.map(k=>{const a=analyze(by[k]);const nowH=(now-a.last.end)/H,toH=ms=>(ms-a.last.end)/H;
+   const st=statusAt(nowH,toH(a.rec),[toH(a.wa),toH(a.wb)],a.total(now));
+   const sub=st.cls==='rec'?`erholt ${fmtWhen(a.rec)} · Fenster ab ${fmtWhen(a.wa)}`:st.cls==='almost'?`bestes Fenster ${fmtWhen(a.wa)} – ${fmtWhen(a.wb)}`:st.cls==='top'?`noch bis ${fmtWhen(a.wb)}`:`zuletzt trainiert ${fmtWhen(a.last.end)}`;
+   return {key:k,label:REGION[k].label,a,st,sub,L:by[k].reduce((s,i)=>s+i.pr.L,0)}})
+   .sort((x,y)=>ORDER[x.st.cls]-ORDER[y.st.cls]||y.L-x.L);
+  const ready=res.filter(r=>r.st.cls==='top'||r.st.cls==='fade').map(r=>r.label),rest=STR.filter(k=>!by[k]).map(k=>REGION[k].label);
+  const tired=res.filter(r=>r.st.cls==='rec').map(r=>r.label);
+  const head=ready.length?{cls:'top',text:'Heute gut trainierbar: '+ready.join(', ')}:tired.length===res.length?{cls:'rec',text:'Alle zuletzt trainierten Bereiche erholen sich noch'}:{cls:'almost',text:'Bald bereit: '+res.filter(r=>r.st.cls==='almost').map(r=>r.label).join(', ')};
+  // Diagramm: bis zu 4 Bereiche, Zeitachse um „jetzt“
+  const range=[-36,96],shown=res.slice(0,4);shown.forEach((r,i)=>r.cls='c'+i);
+  const series=shown.map(r=>{const pts=[];for(let t=range[0];t<=range[1];t+=1)pts.push([t,r.a.total(now+t*H)]);return {pts,cls:r.cls}});
+  const rows=res.map(r=>({label:r.label,cls:r.cls||'',st:r.st,sub:r.sub}));
   if(!card){card=document.createElement('section');card.className='sc-card sc-dash';const anchor=v.querySelector('.dash-weight')||v.querySelector(':scope > .stats');(anchor||v.firstElementChild).after(card)}
-  card.innerHTML=`<h3>Erholung & Superkompensation</h3><p class="sc-status ${st.cls}">${st.text}</p>${chart(pts,[toH(t0),toH(t1)],[toH(wa),toH(wb)],nowH,{nowVal:total(now),startLabel:'Letztes Training',h:130})}<div class="sc-facts"><div><small>Wieder erholt</small><b>${rec<=now?'✓ erholt':fmtWhen(rec)}</b></div><div><small>Bestes Fenster fürs nächste Training</small><b>${fmtWhen(wa)} – ${fmtWhen(wb)}</b></div></div>${stateLine(last.pr.state)}<p class="sc-note">Berücksichtigt deine Trainings der letzten 10 Tage und deinen Trainingszustand. Modell zur Orientierung.</p>`;
+  card.innerHTML=`<h3>Erholung & Superkompensation</h3><p class="sc-status ${head.cls}">${esc(head.text)}</p>${chart(series,range,null,0,{zeroLabel:'',h:130})}${legend(rows)}${rest.length?`<p class="sc-free">Seit 10 Tagen nicht trainiert (ausgeruht): ${rest.join(', ')}</p>`:''}${stateLine(lastState)}<p class="sc-note">Je Körperbereich aus den Trainings der letzten 10 Tage. Modell zur Orientierung.</p>`;
  }
  const pd=renderDashboard;renderDashboard=function(){const r=pd.apply(this,arguments);try{dashCard()}catch(e){console.warn(e)}return r};
  try{dashCard()}catch(_){}
