@@ -6915,7 +6915,7 @@ input.act-hm-total{display:none!important}
    t.innerHTML=`<span>Kalorien (geschätzt)</span><strong>${k?'≈ '+fmt(k):'0'}</strong><small>kcal · letzte 7 Tage</small>`}
   const host=document.getElementById('measurementFormWrap');
   if(host&&!v.querySelector('.kcal-profile')){const p=document.createElement('section');p.className='panel kcal-profile';const pr=data.settings?.profile||{};
-   p.innerHTML=`<div class="panel-head"><h3>Profil für Kalorien</h3></div><div class="kp-grid"><label>Alter<input type="number" inputmode="numeric" min="10" max="100" data-kp="age" value="${esc(pr.age||'')}" placeholder="z. B. 30"></label><label>Geschlecht<select data-kp="sex"><option value="">–</option><option value="m"${pr.sex==='m'?' selected':''}>männlich</option><option value="f"${pr.sex==='f'?' selected':''}>weiblich</option></select></label></div><p>Optional. Mit Alter, Geschlecht und Durchschnittspuls schätzt die App die Kalorien genauer. Das Gewicht kommt aus deinen Körperdaten.</p>`;
+   p.innerHTML=`<div class="panel-head"><h3>Profil (Kalorien & Erholung)</h3></div><div class="kp-grid"><label>Alter<input type="number" inputmode="numeric" min="10" max="100" data-kp="age" value="${esc(pr.age||'')}" placeholder="z. B. 30"></label><label style="grid-column:1 / -1">Trainingserfahrung<select data-kp="level"><option value="">Automatisch (aus deinen Trainings)</option><option value="einsteiger"${pr.level==='einsteiger'?' selected':''}>Einsteiger (unter 1 Jahr / selten)</option><option value="mittel"${pr.level==='mittel'?' selected':''}>Fortgeschritten (1–3 Jahre regelmäßig)</option><option value="gut"${pr.level==='gut'?' selected':''}>Sehr erfahren (3+ Jahre, häufig)</option></select></label><label>Geschlecht<select data-kp="sex"><option value="">–</option><option value="m"${pr.sex==='m'?' selected':''}>männlich</option><option value="f"${pr.sex==='f'?' selected':''}>weiblich</option></select></label></div><p>Optional. Die Trainingserfahrung beeinflusst die Superkompensationskurve. Mit Alter, Geschlecht und Durchschnittspuls schätzt die App die Kalorien genauer. Das Gewicht kommt aus deinen Körperdaten.</p>`;
    host.before(p);
    p.addEventListener('change',e=>{const f=e.target.closest('[data-kp]');if(!f)return;data.settings=data.settings||{};data.settings.profile={...(data.settings.profile||{}),[f.dataset.kp]:f.value};save()})}
  }
@@ -7114,6 +7114,8 @@ input.act-hm-total{display:none!important}
 .sc-card .sc-facts small{display:block;color:var(--muted);font-size:11.5px}
 .sc-card .sc-facts b{font-size:13.5px}
 .sc-card .sc-note{margin:8px 0 0;font-size:11.5px;color:var(--muted)}
+.sc-card .sc-state{margin:10px 0 0;padding:0 0 0 18px;font-size:12.5px;color:var(--ink);display:grid;gap:3px}
+.sc-card .sc-state b{font-weight:800}
 </style>
 <script id="supercomp-script">
 /* Vereinfachtes Superkompensationsmodell: Ermüdung (sofort, exponentiell abklingend) + Anpassung (verzögerter Anstieg).
@@ -7124,6 +7126,24 @@ input.act-hm-total{display:none!important}
  const isAct=id=>{const e=(data.exercises||[]).find(x=>x.id===id);return !!e&&e.category!=='Krafttraining'};
  function goalOf(s){const g=s.trainingGoal||data.settings?.trainingGoal||'hypertrophie';return g}
  function endTime(s){const t=/^\d\d:\d\d$/.test(s.time||'')?s.time:'18:00';const d=new Date(s.date+'T'+t+':00');return d.getTime()+num(s.duration)*60000}
+ // Trainingszustand: Erfahrung (Profil oder automatisch aus den letzten 8 Wochen), akute Belastung, Befinden
+ const LEVEL={einsteiger:{t:1.2,a:1.2,label:'Einsteiger'},mittel:{t:1,a:1,label:'Fortgeschritten'},gut:{t:0.85,a:0.8,label:'Gut trainiert'}};
+ function state(s){
+  const end=endTime(s),wk=7*24*H;
+  const done=(data.sessions||[]).filter(x=>x.status==='completed'&&x.id!==s.id).map(x=>endTime(x));
+  const in8=done.filter(t=>t<end&&t>=end-8*wk).length,in7=done.filter(t=>t<end&&t>=end-wk).length+1,in28=done.filter(t=>t<end&&t>=end-4*wk).length+1;
+  const first=done.length?Math.min(...done):end;const spanW=Math.min(8,Math.max(2,(end-first)/wk));const perWeek=in8/spanW;
+  const pref=data.settings?.profile?.level;
+  const lvKey=LEVEL[pref]?pref:perWeek<1?'einsteiger':perWeek<2.5?'mittel':'gut';
+  const acwr=in7/Math.max(1,in28/4);
+  const day=new Date(end).toISOString().slice(0,10),next=new Date(end+24*H).toISOString().slice(0,10);
+  const log=(data.cycle?.dailyLogs||[]).filter(l=>l.date===day||l.date===next).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0];
+  let well=1,wellLabel='';
+  if(log){const rec=Number(log.recovery),en=Number(log.energy);const sc=(Number.isFinite(rec)?rec:5)+(Number.isFinite(en)?en:5);
+   if(sc<=8){well=1.15;wellLabel='Befinden niedrig → längere Erholung'}else if(sc>=16){well=0.92;wellLabel='Befinden gut → schnellere Erholung'}else wellLabel='Befinden normal'}
+  const enough=in28>=5;const load=!enough?1:acwr>1.5?1.2:acwr>1.25?1.1:1;
+  return {lv:LEVEL[lvKey],lvKey,auto:!LEVEL[pref],perWeek,acwr,load,loadLabel:enough&&acwr>1.25?'hohe Belastung in den letzten 7 Tagen → längere Erholung':'Belastung im normalen Bereich',well,wellLabel};
+ }
  function params(s){
   try{lifeosEnsureEntries(s)}catch(_){}
   const ids=s.exerciseIds||[],keys=s.exerciseEntryIds||ids;let sets=0,actMin=0,hr=0;
@@ -7133,17 +7153,20 @@ input.act-hm-total{display:none!important}
   if(s.type==='Mobilität'&&!sets){p=PRESET.mobil;L=Math.min(1.2,Math.max(.4,(num(s.duration)||20)/30))}
   else if(strength){const g=goalOf(s);p=g==='kraft'?PRESET.kraft:g==='ausdauer'?PRESET.ausdauerK:PRESET.hypertrophie;L=Math.min(1.5,Math.max(.5,(sets||Math.round((num(s.duration)||45)/4))/16))}
   else{p=PRESET.ausdauer;const min=actMin||num(s.duration)||30;L=Math.min(1.6,Math.max(.4,min/45*(hr>=160?1.35:hr>=145?1.15:1)))}
-  const f=0.85+0.15*L,R=p.R*f,P=p.P*f,A=0.35*Math.min(1.3,L),D=Math.min(1.4,L);
+  const z=state(s),tf=z.lv.t*z.load*z.well;
+  const f=(0.85+0.15*L)*tf,R=p.R*f,P=p.P*(0.85+0.15*L)*(1+(tf-1)*0.7),A=0.35*Math.min(1.3,L)*z.lv.a,D=Math.min(1.4,L)*(z.lvKey==='einsteiger'?1.1:1);
   // Ermüdungs-Zeitkonstante so wählen, dass die Kurve bei R wieder das Ausgangsniveau erreicht
   const g=t=>{const x=t/P;return Math.pow(x,6)*Math.exp(6*(1-x))};
   const tau=-R/Math.log(Math.max(1e-6,A*g(R)/D));
-  return {R,P,A,D,tau,g,label:p.label,L};
+  return {R,P,A,D,tau,g,label:p.label,L,state:z};
  }
  function value(pr,tH){if(tH<0)return 0;return -pr.D*Math.exp(-tH/pr.tau)+pr.A*pr.g(tH)}
  function windowOf(pr){let a=null,b=null;for(let t=pr.R;t<pr.P*3;t+=0.5){const v=value(pr,t);if(v>=0.8*pr.A){if(a==null)a=t;b=t}else if(a!=null)break}return [a??pr.P*0.8,b??pr.P*1.25]}
  window.lifeosSupercomp={params,value,windowOf,endTime};
  const fmtWhen=ms=>{const d=new Date(ms);return d.toLocaleDateString('de-DE',{weekday:'short'})+' '+d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})};
  const fmtDur=h=>h<1?'unter 1 Std.':h<36?Math.round(h)+' Std.':Math.round(h/24*10)/10+' Tage';
+ function stateLine(z){if(!z)return '';const fw=n=>String(Math.round(n*10)/10).replace('.',',');
+  return `<ul class="sc-state"><li><b>Trainingszustand:</b> ${z.lv.label}${z.auto?` (automatisch · Ø ${fw(z.perWeek)} Trainings/Woche)`:' (aus deinem Profil)'}</li><li>${z.loadLabel}</li>${z.wellLabel?`<li>${z.wellLabel}</li>`:'<li>Kein Befinden-Eintrag – trag unter „Zyklus & Befinden“ Schlaf/Energie ein, dann wird es genauer.</li>'}</ul>`}
  function chart(pts,range,win,nowH,opts={}){
   const W=340,Hh=opts.h||150,L=8,R=8,T=14,B=22,iw=W-L-R,ih=Hh-T-B;
   const vals=pts.map(p=>p[1]);const lo=Math.min(-0.2,...vals),hi=Math.max(0.2,...vals)*1.15;
@@ -7171,7 +7194,7 @@ input.act-hm-total{display:none!important}
   const nowH=(Date.now()-end)/H;
   const st=statusFor(t=>value(pr,t),nowH,win,pr.R);
   const c=document.createElement('section');c.className='sc-card';
-  c.innerHTML=`<h4>Superkompensation</h4><p class="sc-status ${st.cls}">${nowH>=0?st.text:'Startet nach dem Training'}</p>${chart(pts,range,win,nowH>=0?nowH:null,{nowVal:value(pr,Math.max(0,nowH))})}<div class="sc-facts"><div><small>Wieder erholt</small><b>${fmtWhen(end+pr.R*H)}</b></div><div><small>Bestes Fenster (${pr.label})</small><b>${fmtWhen(end+win[0]*H)} – ${fmtWhen(end+win[1]*H)}</b></div></div><p class="sc-note">Modell zur Orientierung nach Trainingsart, Ziel und Belastung. Schlaf, Ernährung und Stress verschieben die Kurve – hör auch auf deinen Körper.</p>`;
+  c.innerHTML=`<h4>Superkompensation</h4><p class="sc-status ${st.cls}">${nowH>=0?st.text:'Startet nach dem Training'}</p>${chart(pts,range,win,nowH>=0?nowH:null,{nowVal:value(pr,Math.max(0,nowH))})}<div class="sc-facts"><div><small>Wieder erholt</small><b>${fmtWhen(end+pr.R*H)}</b></div><div><small>Bestes Fenster (${pr.label})</small><b>${fmtWhen(end+win[0]*H)} – ${fmtWhen(end+win[1]*H)}</b></div></div>${stateLine(pr.state)}<p class="sc-note">Modell zur Orientierung nach Trainingsart, Ziel, Belastung und Trainingszustand. Schlaf, Ernährung und Stress verschieben die Kurve – hör auch auf deinen Körper.</p>`;
   stats.after(c);
  }
  if(content){const prev=showSessionDetails;showSessionDetails=function(){const r=prev.apply(this,arguments);try{sessionCard()}catch(e){console.warn(e)}return r};
@@ -7193,7 +7216,7 @@ input.act-hm-total{display:none!important}
   const nowH=(now-last.end)/H,toH=ms=>(ms-last.end)/H;
   const st=statusFor(t=>total(last.end+t*H),nowH,[toH(wa),toH(wb)],toH(rec));
   if(!card){card=document.createElement('section');card.className='sc-card sc-dash';const anchor=v.querySelector('.dash-weight')||v.querySelector(':scope > .stats');(anchor||v.firstElementChild).after(card)}
-  card.innerHTML=`<h3>Erholung & Superkompensation</h3><p class="sc-status ${st.cls}">${st.text}</p>${chart(pts,[toH(t0),toH(t1)],[toH(wa),toH(wb)],nowH,{nowVal:total(now),startLabel:'Letztes Training',h:130})}<div class="sc-facts"><div><small>Wieder erholt</small><b>${rec<=now?'✓ erholt':fmtWhen(rec)}</b></div><div><small>Bestes Fenster fürs nächste Training</small><b>${fmtWhen(wa)} – ${fmtWhen(wb)}</b></div></div><p class="sc-note">Berücksichtigt deine Trainings der letzten 10 Tage. Modell zur Orientierung.</p>`;
+  card.innerHTML=`<h3>Erholung & Superkompensation</h3><p class="sc-status ${st.cls}">${st.text}</p>${chart(pts,[toH(t0),toH(t1)],[toH(wa),toH(wb)],nowH,{nowVal:total(now),startLabel:'Letztes Training',h:130})}<div class="sc-facts"><div><small>Wieder erholt</small><b>${rec<=now?'✓ erholt':fmtWhen(rec)}</b></div><div><small>Bestes Fenster fürs nächste Training</small><b>${fmtWhen(wa)} – ${fmtWhen(wb)}</b></div></div>${stateLine(last.pr.state)}<p class="sc-note">Berücksichtigt deine Trainings der letzten 10 Tage und deinen Trainingszustand. Modell zur Orientierung.</p>`;
  }
  const pd=renderDashboard;renderDashboard=function(){const r=pd.apply(this,arguments);try{dashCard()}catch(e){console.warn(e)}return r};
  try{dashCard()}catch(_){}
