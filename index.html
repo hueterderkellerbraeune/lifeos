@@ -7123,7 +7123,10 @@ input.act-hm-total{display:none!important}
 .sc-card .sc-regions b{font-size:13.5px}
 .sc-card .sc-st{font-size:12px;font-weight:700;text-align:right}
 .sc-card .sc-st.rec{color:#e08a2c}.sc-card .sc-st.almost{color:#c9a227}.sc-card .sc-st.top{color:var(--green)}.sc-card .sc-st.fade{color:var(--muted)}
-.sc-card .sc-regions small{grid-column:2 / -1;color:var(--muted);font-size:11.5px;margin-top:2px}
+.sc-card .sc-regions small{grid-column:2 / -1;color:var(--muted);font-size:12px;margin-top:4px;display:grid;gap:2px}
+.sc-card .sc-regions small b{color:var(--ink);font-weight:700}
+.sc-card .sc-regions small .sc-sk{color:var(--green)}.sc-card .sc-regions small .sc-sk b{color:var(--green)}
+.sc-card .sc-regions small .sc-sk.past,.sc-card .sc-regions small .sc-sk.past b{color:var(--muted)}
 .sc-card .sc-free{margin:8px 0 0;font-size:12.5px;color:var(--ink)}
 .sc-card .sc-state{margin:10px 0 0;padding:0 0 0 18px;font-size:12.5px;color:var(--ink);display:grid;gap:3px}
 .sc-card .sc-state b{font-weight:800}
@@ -7211,14 +7214,14 @@ input.act-hm-total{display:none!important}
  function analyze(items){
   const last=items.at(-1),t1=last.end+Math.max(last.pr.P*3,96)*H;
   const total=ms=>items.reduce((a,it)=>a+value(it.pr,(ms-it.end)/H),0);
-  let rec=null,wa=null,wb=null,peak=-1e9;
-  for(let ms=last.end;ms<=t1;ms+=0.5*H){const v=total(ms);if(rec==null&&v>=0)rec=ms;if(v>peak)peak=v}
+  let rec=null,wa=null,wb=null,peak=-1e9,pk=null;
+  for(let ms=last.end;ms<=t1;ms+=0.5*H){const v=total(ms);if(rec==null&&v>=0)rec=ms;if(v>peak){peak=v;pk=ms}}
   for(let ms=last.end;ms<=t1;ms+=0.5*H){const v=total(ms);if(rec&&ms>=rec&&v>=0.8*peak&&peak>0){if(wa==null)wa=ms;wb=ms}else if(wa!=null)break}
   rec=rec??last.end+last.pr.R*H;wa=wa??last.end+last.pr.P*0.8*H;wb=wb??last.end+last.pr.P*1.25*H;
-  return {total,rec,wa,wb,last};
+  return {total,rec,wa,wb,pk:pk??(wa+wb)/2,last};
  }
  window.lifeosSupercomp={params,regions,loads,value,windowOf,endTime,analyze};
- const fmtWhen=ms=>{const d=new Date(ms);return d.toLocaleDateString('de-DE',{weekday:'short'})+' '+d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})};
+ const fmtWhen=ms=>{const d=new Date(ms);return d.toLocaleDateString('de-DE',{weekday:'short',day:'numeric',month:'numeric'}).replace(',','')+' '+d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})};
  const fmtDur=h=>h<1?'unter 1 Std.':h<36?Math.round(h)+' Std.':Math.round(h/24*10)/10+' Tage';
  function stateLine(z){if(!z)return '';const fw=n=>String(Math.round(n*10)/10).replace('.',',');
   return `<ul class="sc-state"><li><b>Trainingszustand:</b> ${z.lv.label}${z.auto?` (automatisch · Ø ${fw(z.perWeek)} Trainings/Woche)`:' (aus deinem Profil)'}</li><li>${z.loadLabel}</li>${z.wellLabel?`<li>${z.wellLabel}</li>`:'<li>Kein Befinden-Eintrag – trag unter „Zyklus & Befinden“ Schlaf/Energie ein, dann wird es genauer.</li>'}</ul>`}
@@ -7241,6 +7244,10 @@ input.act-hm-total{display:none!important}
   if(nowH<=win[1])return {cls:'top',short:'Superkompensation · jetzt ideal',text:'Superkompensation · jetzt ist ein guter Zeitpunkt für das nächste Training'};
   return {cls:'fade',short:'bereit · Effekt klingt ab',text:'Effekt klingt ab · am besten bald wieder trainieren'};
  }
+ const fmtRange=(a,b)=>{const da=new Date(a),db=new Date(b);return da.toDateString()===db.toDateString()?fmtWhen(a)+' – '+new Date(b).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}):fmtWhen(a)+' – '+fmtWhen(b)};
+ function timeline(now,rec,wa,wb,pk){
+  const sc=now>wb?`<span class="sc-sk past"><b>Superkompensation war:</b> ${fmtRange(wa,wb)}</span>`:`<span class="sc-sk"><b>Superkompensation${now>=wa?' (jetzt)':''}:</b> ${fmtRange(wa,wb)}</span><span><b>Höhepunkt:</b> ${fmtWhen(pk)}</span>`;
+  return `${now<rec?`<span><b>Wieder erholt:</b> ${fmtWhen(rec)}</span>`:''}${sc}`}
  const legend=list=>`<ul class="sc-regions">${list.map(r=>`<li class="${r.cls}"><i></i><b>${esc(r.label)}</b><span class="sc-st ${r.st.cls}">${r.st.short}</span><small>${r.sub}</small></li>`).join('')}</ul>`;
  // Karte in der Übersicht eines abgeschlossenen Trainings
  const ov=document.getElementById('sessionDetailOverlay'),content=document.getElementById('sessionDetailContent');
@@ -7253,7 +7260,7 @@ input.act-hm-total{display:none!important}
   const shown=rs.slice(0,4).map((r,i)=>({...r,cls:'c'+i,win:windowOf(r)}));
   const series=shown.map(r=>{const pts=[];for(let t=0;t<=range[1];t+=step)pts.push([t,value(r,t)]);return {pts,cls:r.cls}});
   const st=statusAt(nowH,main.R,shown[0].win,value(main,Math.max(0,nowH)));
-  const rows=rs.map((r,i)=>{const w=windowOf(r);return {label:r.label,cls:i<4?'c'+i:'',st:statusAt(nowH,r.R,w,value(r,Math.max(0,nowH))),sub:`erholt ${fmtWhen(end+r.R*H)} · bestes Fenster ${fmtWhen(end+w[0]*H)} – ${fmtWhen(end+w[1]*H)}`}});
+  const rows=rs.map((r,i)=>{const w=windowOf(r);return {label:r.label,cls:i<4?'c'+i:'',st:statusAt(nowH,r.R,w,value(r,Math.max(0,nowH))),sub:timeline(Date.now(),end+r.R*H,end+w[0]*H,end+w[1]*H,end+r.P*H)}});
   const c=document.createElement('section');c.className='sc-card';
   c.innerHTML=`<h4>Superkompensation je Bereich</h4><p class="sc-status ${st.cls}">${main.label}: ${st.text}</p>${chart(series,range,shown[0].win,nowH>=0?nowH:null,{nowVal:value(main,Math.max(0,nowH)),winCls:'c0'})}${legend(rows)}${stateLine(main.state)}<p class="sc-note">Jeder Bereich hat eine eigene Kurve – berechnet aus den Sätzen deiner Übungen (Hauptmuskeln voll, unterstützende Muskeln halb) bzw. Dauer und Puls bei Ausdauer. Ziel „${main.goal}“. Modell zur Orientierung – hör auch auf deinen Körper.</p>`;
   stats.after(c);
@@ -7272,7 +7279,7 @@ input.act-hm-total{display:none!important}
   const keys=Object.keys(by);if(!keys.length){card?.remove();return}
   const res=keys.map(k=>{const a=analyze(by[k]);const nowH=(now-a.last.end)/H,toH=ms=>(ms-a.last.end)/H;
    const st=statusAt(nowH,toH(a.rec),[toH(a.wa),toH(a.wb)],a.total(now));
-   const sub=st.cls==='rec'?`erholt ${fmtWhen(a.rec)} · Fenster ab ${fmtWhen(a.wa)}`:st.cls==='almost'?`bestes Fenster ${fmtWhen(a.wa)} – ${fmtWhen(a.wb)}`:st.cls==='top'?`noch bis ${fmtWhen(a.wb)}`:`zuletzt trainiert ${fmtWhen(a.last.end)}`;
+   const sub=timeline(now,a.rec,a.wa,a.wb,a.pk)+(st.cls==='fade'?`<span>Zuletzt trainiert: ${fmtWhen(a.last.end)}</span>`:'');
    return {key:k,label:REGION[k].label,a,st,sub,L:by[k].reduce((s,i)=>s+i.pr.L,0)}})
    .sort((x,y)=>ORDER[x.st.cls]-ORDER[y.st.cls]||y.L-x.L);
   const ready=res.filter(r=>r.st.cls==='top'||r.st.cls==='fade').map(r=>r.label),rest=STR.filter(k=>!by[k]).map(k=>REGION[k].label);
