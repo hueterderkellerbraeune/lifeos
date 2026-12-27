@@ -7067,4 +7067,33 @@ input.act-hm-total{display:none!important}
 })();
 </script>
 
+<style id="training-numbers-style">
+/* Abgeschlossene Trainings: fortlaufende Nummer ab 1 (ältestes Training) */
+.tr-nr{display:inline-block;margin-right:6px;padding:1px 7px;border-radius:999px;font-size:11.5px;font-weight:800;vertical-align:2px;background:color-mix(in srgb,var(--green) 18%,transparent);color:var(--green);white-space:nowrap}
+</style>
+<script id="training-numbers-script">
+(function(){
+ const pad=n=>String(n).padStart(2,'0');
+ function numbers(){
+  const past=(data.sessions||[]).filter(s=>s.status==='completed')
+   .sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.time||'').localeCompare(String(b.time||''))||String(a.id).localeCompare(String(b.id)));
+  return new Map(past.map((s,i)=>[String(s.id),i+1]));
+ }
+ let busy=false;
+ function apply(){
+  if(busy)return;busy=true;
+  try{
+   const map=numbers();
+   const tag=(el,id)=>{if(!el)return;const n=map.get(String(id));let b=el.querySelector(':scope > .tr-nr');if(!n){b?.remove();return}if(!b){b=document.createElement('span');b.className='tr-nr';el.prepend(b)}const t='Nr. '+n;if(b.textContent!==t)b.textContent=t};
+   document.querySelectorAll('#recentList .dashboard-history-item[data-detail]').forEach(it=>tag(it.querySelector('.dashboard-history-name strong'),it.dataset.detail));
+   document.querySelectorAll('#v36-results .v36-item').forEach(it=>{const id=it.querySelector('[data-v36-id]')?.dataset.v36Id;tag(it.querySelector('strong'),id)});
+  }finally{setTimeout(()=>{busy=false},0)}
+ }
+ const watch=el=>el&&new MutationObserver(()=>{if(!busy)apply()}).observe(el,{childList:true,subtree:true});
+ watch(document.getElementById('recentList'));watch(document.getElementById('v36-results'));
+ const prev=renderAll;renderAll=function(){const r=prev.apply(this,arguments);try{apply()}catch(_){}return r};
+ apply();
+})();
+</script>
+
 </body></html>
